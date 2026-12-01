@@ -10,7 +10,7 @@ class ReviewAdmin(admin.ModelAdmin):
     list_filter = ['status', 'rating', 'created_at']
     search_fields = ['content', 'product__name', 'user__email']
     readonly_fields = ['user', 'product', 'order_item', 'rating', 'content', 'created_at']
-    fields = ['user', 'product', 'order_item', 'rating', 'content', 'status', 'admin_reply', 'created_at']
+    fields = ['user', 'product', 'order_item', 'rating', 'content', 'status', 'shop_reply', 'created_at']
     actions = ['approve', 'hide']
 
     def has_add_permission(self, request):

@@ -58,6 +58,10 @@ class ContentModuleTests(TestCase):
             self.assertEqual(self.client.get(reverse('dashboard:store_settings') + f'?tab={tab}').status_code, 200)
 
     def test_cod_toggle_affects_checkout_methods(self):
+        # DB được rollback sau test nhưng cache (LocMem) thì không -> xóa cache để test khác không thấy "COD đã tắt"
+        from django.core.cache import cache
+        from core.models import STORE_SETTING_CACHE_KEY
+        self.addCleanup(cache.delete, STORE_SETTING_CACHE_KEY)
         store = StoreSetting.get_solo()
         store.enable_cod = False
         store.save()

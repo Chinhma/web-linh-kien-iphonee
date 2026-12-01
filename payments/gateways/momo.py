@@ -1,4 +1,4 @@
-"""Cổng MoMo Sandbox – API v2 (captureWallet), chữ ký HMAC-SHA256."""
+"""Cổng MoMo Sandbox – API v2, chữ ký HMAC-SHA256. requestType chọn bằng MOMO_REQUEST_TYPE trong .env."""
 
 import hashlib
 import hmac
@@ -13,6 +13,16 @@ logger = logging.getLogger('iparts')
 
 RESPONSE_FIELDS = ['accessKey', 'amount', 'extraData', 'message', 'orderId', 'orderInfo', 'orderType',
                    'partnerCode', 'payType', 'requestId', 'responseTime', 'resultCode', 'transId']
+
+
+REQUEST_TYPES = ('captureWallet', 'payWithATM', 'payWithMethod')
+DEFAULT_REQUEST_TYPE = 'captureWallet'
+
+
+def request_type() -> str:
+    """captureWallet (QR ví) | payWithATM (thẻ ATM test) | payWithMethod (khách tự chọn). Sai -> captureWallet."""
+    value = (getattr(settings, 'MOMO_REQUEST_TYPE', '') or '').strip()
+    return value if value in REQUEST_TYPES else DEFAULT_REQUEST_TYPE
 
 
 def hmac_sha256(raw: str, secret: str) -> str:
@@ -36,9 +46,34 @@ def verify_signature(params: dict, access_key: str, secret: str) -> bool:
     return bool(received) and hmac.compare_digest(response_signature(params, access_key, secret), received)
 
 
+def create_request_body(order_id: str, amount: int, order_info: str) -> dict:
+    """Body gửi tới API create của MoMo (đã ký). Thứ tự field trong chữ ký giữ đúng chuẩn MoMo."""
+    data = {
+        'partnerCode': settings.MOMO_PARTNER_CODE,
+        'accessKey': settings.MOMO_ACCESS_KEY,
+        'requestId': uuid.uuid4().hex,
+        'amount': str(int(amount)),  # MoMo: số nguyên VND dạng chuỗi
+        'orderId': order_id,
+        'orderInfo': order_info,
+        'redirectUrl': settings.MOMO_REDIRECT_URL,
+        'ipnUrl': settings.MOMO_IPN_URL,
+        'extraData': '',
+        'requestType': request_type(),
+    }
+    data['signature'] = create_signature(data, settings.MOMO_SECRET_KEY)
+    body = {k: v for k, v in data.items() if k != 'accessKey'}
+    body.update({'lang': 'vi'})
+    return body
+
+
 class MoMoGateway(PaymentGateway):
     code = 'momo'
     name = 'Ví MoMo'
+    min_amount = 1_000
+    max_amount = 50_000_000
+
+    def limit_message(self) -> str:
+        return 'MoMo chỉ nhận 1.000đ – 50.000.000đ, vui lòng chọn VNPay/COD.'
 
     def is_configured(self) -> bool:
         return bool(settings.MOMO_PARTNER_CODE and settings.MOMO_ACCESS_KEY and settings.MOMO_SECRET_KEY)
@@ -46,21 +81,10 @@ class MoMoGateway(PaymentGateway):
     def create_payment(self, payment, request) -> str:
         import requests
 
-        data = {
-            'partnerCode': settings.MOMO_PARTNER_CODE,
-            'accessKey': settings.MOMO_ACCESS_KEY,
-            'requestId': uuid.uuid4().hex,
-            'amount': str(payment.amount),
-            'orderId': payment.transaction_ref,
-            'orderInfo': f'Thanh toan don hang {payment.order.code}',
-            'redirectUrl': settings.MOMO_REDIRECT_URL,
-            'ipnUrl': settings.MOMO_IPN_URL,
-            'extraData': '',
-            'requestType': 'captureWallet',
-        }
-        data['signature'] = create_signature(data, settings.MOMO_SECRET_KEY)
-        body = {k: v for k, v in data.items() if k != 'accessKey'}
-        body.update({'lang': 'vi'})
+        error = self.amount_error(payment.amount)
+        if error:  # Không gọi API khi số tiền ngoài giới hạn
+            raise GatewayError(error)
+        body = create_request_body(payment.transaction_ref, payment.amount, f'Thanh toan don hang {payment.order.code}')
         try:
             response = requests.post(settings.MOMO_ENDPOINT, json=body, timeout=15)
             result = response.json()

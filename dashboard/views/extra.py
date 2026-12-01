@@ -134,7 +134,8 @@ def payment_refunds(request):
             except OrderError as exc:
                 messages.error(request, exc.message)
         return redirect('dashboard:payment_refunds')
-    qs = Order.objects.filter(payment_status=Order.PaymentStatus.REFUND_PENDING).select_related('user').prefetch_related('payments')
+    qs = Order.objects.filter(Q(payment_status=Order.PaymentStatus.REFUND_PENDING)
+                              | Q(refund_status=Order.RefundStatus.PENDING_REFUND)).select_related('user').prefetch_related('payments')
     ctx = table(request, qs, ('code', 'recipient_name', 'user__email'), {'date': 'cancelled_at', 'total': 'total'}, '-date')
     return render(request, 'dashboard/payment_refunds.html', {
         **ctx, 'page_title': 'Chờ hoàn tiền', 'page_description': 'Đơn đã thanh toán online nhưng bị hủy – hoàn tiền cho khách ngoài hệ thống rồi đánh dấu tại đây.'})

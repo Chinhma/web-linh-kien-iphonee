@@ -3,51 +3,78 @@
 {% block title %}Đánh giá của tôi{% endblock %}
 {% block account_content %}
 <h1 class="mb-4 text-2xl">Đánh giá của tôi</h1>
-{% if pending_items %}
-  <div class="card mb-6 overflow-hidden">
-    <h2 class="border-b border-border px-5 py-3 font-bold">Sản phẩm chờ đánh giá ({{ pending_items|length }})</h2>
+<div class="no-scrollbar mb-4 flex gap-1 overflow-x-auto border-b border-border" role="tablist">
+  <a href="?tab=cho-danh-gia" class="tab-btn shrink-0 {% if tab == 'cho-danh-gia' %}is-active{% endif %}">Chờ đánh giá <span class="ml-1 rounded-full bg-slate-100 px-1.5 text-xs">{{ pending_items|length }}</span></a>
+  <a href="?tab=da-viet" class="tab-btn shrink-0 {% if tab != 'cho-danh-gia' %}is-active{% endif %}">Đã viết <span class="ml-1 rounded-full bg-slate-100 px-1.5 text-xs">{{ reviews|length }}</span></a>
+</div>
+
+{% if tab == 'cho-danh-gia' %}
+  <div class="card overflow-hidden" data-reload-after-review>
     {% for item in pending_items %}
       <div class="flex flex-wrap items-center gap-3 border-b border-border p-4 last:border-0">
         {% if item.product_image %}<img src="{{ MEDIA_URL }}{{ item.product_image }}" alt="" class="h-14 w-14 rounded-lg object-cover">{% endif %}
-        <div class="min-w-0 flex-1"><div class="font-semibold">{{ item.product_name }}</div><div class="text-xs text-muted">Đơn {{ item.order.code }} · giao {{ item.order.delivered_at|d }}</div></div>
-        <button type="button" class="btn-primary btn-sm" data-review-item="{{ item.pk }}" data-review-name="{{ item.product_name }}">Viết đánh giá</button>
+        <div class="min-w-0 flex-1">
+          <div class="font-semibold">{{ item.product_name }}</div>
+          {% if item.variant_label %}<div class="text-xs font-medium text-primary">{{ item.variant_label }}</div>{% endif %}
+          <div class="text-xs text-muted">Đơn {{ item.order.code }} · giao {{ item.order.delivered_at|d }} · hạn đánh giá {{ item.deadline|d }}</div>
+        </div>
+        <button type="button" class="btn-primary btn-sm" data-review-item="{{ item.pk }}" data-review-name="{{ item.product_name }}" data-review-variant="{{ item.variant_label }}"><i data-lucide="star" class="h-4 w-4"></i>Đánh giá</button>
       </div>
+    {% empty %}
+      <p class="p-8 text-center text-sm text-muted">Không có sản phẩm nào chờ đánh giá. Sản phẩm đã nhận được đánh giá trong {{ review_days }} ngày kể từ khi giao.</p>
     {% endfor %}
   </div>
+{% else %}
+  <div class="card overflow-hidden">
+    {% for review in reviews %}
+      <article class="border-b border-border p-4 last:border-0" id="review-{{ review.pk }}">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0">
+            <a href="{{ review.product.get_absolute_url }}" class="font-semibold hover:text-primary">{{ review.product.name }}</a>
+            {% if review.variant_label %}<p class="text-xs font-medium text-primary">{{ review.variant_label }}</p>{% endif %}
+          </div>
+          {% status_badge review.status review.get_status_display %}
+        </div>
+        <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
+          {% include 'includes/rating_stars.html' with value=review.rating %}
+          <span>{{ review.created_at|dt }}</span>{% if review.is_edited %}<span>· đã chỉnh sửa</span>{% endif %}
+        </div>
+{% if review.content %}<p class="mt-2 whitespace-pre-line break-words text-sm">{{ review.content }}</p>{% endif %}
+        {% with medias=review.media.all %}{% if medias %}
+          <div class="mt-2 flex flex-wrap gap-2" data-lightbox-group>
+            {% for m in medias %}
+              <button type="button" class="relative h-16 w-16 overflow-hidden rounded-lg border border-border bg-slate-900" data-lightbox-item data-type="{{ m.media_type }}" data-src="{{ m.file.url }}" aria-label="Xem {{ m.get_media_type_display|lower }}">
+                {% if m.is_video %}<span class="absolute inset-0 flex items-center justify-center text-white"><i data-lucide="play-circle" class="h-6 w-6"></i></span>{% if m.thumbnail %}<img src="{{ m.thumbnail.url }}" alt="" class="h-full w-full object-cover opacity-80">{% endif %}
+                {% else %}<img src="{% if m.thumbnail %}{{ m.thumbnail.url }}{% else %}{{ m.file.url }}{% endif %}" alt="" class="h-full w-full object-cover">{% endif %}
+              </button>
+            {% endfor %}
+          </div>
+        {% endif %}{% endwith %}
+        {% if review.status == 'pending' %}
+          <p class="mt-2 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800">Đánh giá đang chờ shop duyệt và sẽ hiển thị sau khi được duyệt.</p>
+        {% elif review.status == 'rejected' %}
+          <p class="mt-2 rounded-lg bg-red-50 p-2.5 text-sm text-red-800"><strong>Bị từ chối:</strong> {{ review.reject_reason }}</p>
+        {% elif review.status == 'hidden' %}
+          <p class="mt-2 rounded-lg bg-slate-100 p-2.5 text-sm"><strong>Đã ẩn:</strong> {{ review.reject_reason }}</p>
+        {% endif %}
+        {% if review.shop_reply %}<div class="mt-2 rounded-lg border-l-4 border-primary bg-primary-light/40 p-3 text-sm"><strong>Phản hồi từ iParts Store:</strong> <span class="whitespace-pre-line">{{ review.shop_reply }}</span></div>{% endif %}
+        <div class="mt-3 flex flex-wrap gap-2">
+          {% if review.can_edit %}
+            <button type="button" class="btn-secondary btn-sm" data-review-edit="{{ review.pk }}" data-review-name="{{ review.product.name }}" data-review-variant="{{ review.variant_label }}"><i data-lucide="pencil" class="h-4 w-4"></i>Sửa đánh giá</button>
+          {% endif %}
+          <form method="post" action="{% url 'reviews:delete' review.pk %}" data-confirm="Xóa đánh giá này? Ảnh/video kèm theo cũng bị xóa và không khôi phục được." data-confirm-title="Xóa đánh giá" data-confirm-ok="Xóa">
+            {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button type="submit" class="btn-ghost btn-sm text-danger"><i data-lucide="trash-2" class="h-4 w-4"></i>Xóa</button>
+          </form>
+          {% if not review.can_edit and review.status != 'hidden' %}<span class="self-center text-xs text-muted">{% if review.edit_count %}Đã dùng lượt sửa duy nhất.{% else %}Đã quá {{ edit_days }} ngày, không thể sửa.{% endif %}</span>{% endif %}
+        </div>
+      </article>
+    {% empty %}<p class="p-8 text-center text-sm text-muted">Bạn chưa viết đánh giá nào.</p>{% endfor %}
+  </div>
 {% endif %}
-<div class="card overflow-hidden">
-  <h2 class="border-b border-border px-5 py-3 font-bold">Đánh giá đã viết</h2>
-  {% for review in reviews %}
-    <div class="border-b border-border p-4 last:border-0">
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <a href="{{ review.product.get_absolute_url }}" class="font-semibold hover:text-primary">{{ review.product.name }}</a>
-        {% status_badge review.status review.get_status_display %}
-      </div>
-      <div class="mt-1">{% include 'includes/components/stars.html' with rating=review.rating %}</div>
-      <p class="mt-2 text-sm">{{ review.content }}</p>
-      <p class="mt-1 text-xs text-muted">{{ review.created_at|dt }}</p>
-      {% if review.admin_reply %}<div class="mt-2 rounded-lg bg-primary-light/50 p-3 text-sm"><strong>iParts Store:</strong> {{ review.admin_reply }}</div>{% endif %}
-    </div>
-  {% empty %}<p class="p-8 text-center text-sm text-muted">Bạn chưa viết đánh giá nào.</p>{% endfor %}
-</div>
 
-<div id="review-modal" data-modal hidden class="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true" aria-labelledby="review-title">
-  <form method="post" action="{% url 'reviews:create' %}" class="relative w-full max-w-md rounded-modal bg-white p-6" data-once>
-    {% csrf_token %}
-    <input type="hidden" name="order_item_id" data-review-input>
-    <input type="hidden" name="next" value="{{ request.path }}">
-    <button type="button" data-modal-close class="icon-btn absolute right-3 top-3" aria-label="Đóng"><i data-lucide="x"></i></button>
-    <h2 id="review-title" class="text-lg font-bold">Đánh giá sản phẩm</h2>
-    <p class="mt-1 text-sm text-muted" data-review-product></p>
-    <fieldset class="mt-4 flex flex-row-reverse justify-end gap-1" aria-label="Chọn số sao">
-      {% for n in '54321' %}
-        <input type="radio" id="mrate{{ n }}" name="rating" value="{{ n }}" class="peer sr-only" required {% if n == '5' %}checked{% endif %}>
-        <label for="mrate{{ n }}" class="cursor-pointer text-3xl text-border hover:text-warning peer-checked:text-warning [&:hover~label]:text-warning">★</label>
-      {% endfor %}
-    </fieldset>
-    <textarea name="content" rows="4" minlength="10" maxlength="1000" required class="form-input mt-3" placeholder="Chia sẻ trải nghiệm của bạn (10–1000 ký tự)"></textarea>
-    <div class="mt-6 flex justify-end gap-2"><button type="button" data-modal-close class="btn-secondary">Hủy</button><button type="submit" class="btn-primary">Gửi đánh giá</button></div>
-  </form>
-</div>
+{% include 'includes/review_modal.html' %}
+{{ edit_data|json_script:'review-edit-data' }}
 {% endblock %}
-{% block scripts %}<script type="module" src="{% static 'js/store/review-modal.js' %}"></script>{% endblock %}
+{% block scripts %}<script type="module" src="{% static 'js/store/review-modal.js' %}?v=3"></script>
+<script type="module" src="{% static 'js/core/lightbox.js' %}?v=1"></script>{% endblock %}

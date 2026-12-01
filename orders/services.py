@@ -1,6 +1,8 @@
 """Nghiệp vụ đơn hàng: tạo đơn (checkout), máy trạng thái, hủy đơn quá hạn thanh toán.
 
-Mọi thay đổi `Order.status` đều phải đi qua `change_order_status()` – không nơi nào khác gán trực tiếp.
+Mọi thay đổi `Order.status` đều phải đi qua `change_order_status()` (= transition_order) – không nơi nào khác gán trực tiếp.
+Luồng: Chờ thanh toán (online) → Chờ duyệt → Đã xác nhận → Chuẩn bị → Đang giao → Giao thành công,
+nhánh lỗi: Đang giao → Giao không thành công → Đang hoàn về → Đã hoàn về; hủy: Chờ thanh toán / Chờ duyệt → Đã hủy.
 """
 
 from dataclasses import dataclass
@@ -122,10 +124,13 @@ def create_order(user, data: CheckoutData, idempotency_key: str) -> Order:
         online = data.payment_method != Order.PaymentMethod.COD
         order = Order.objects.create(
             user=user,
-            status=S.PENDING,
+            status=S.AWAITING_PAYMENT if online else S.PENDING,  # online chưa trả tiền KHÔNG vào hàng chờ duyệt
+            status_changed_at=now,
             payment_method=data.payment_method,
             payment_status=PS.PENDING if online else PS.UNPAID,
-            payment_expires_at=now + timedelta(minutes=settings.PAYMENT_TIMEOUT_MINUTES) if online else None,
+            payment_expires_at=(now + timedelta(minutes=settings.BANK_TRANSFER_EXPIRE_MINUTES
+                                                if data.payment_method == Order.PaymentMethod.BANK_TRANSFER
+                                                else settings.PAYMENT_TIMEOUT_MINUTES)) if online else None,
             shipping_method=data.shipping_method,
             recipient_name=data.recipient_name, recipient_phone=data.recipient_phone,
             recipient_email=data.recipient_email, province_code=data.province_code, province_name=data.province_name,
@@ -157,8 +162,8 @@ def create_order(user, data: CheckoutData, idempotency_key: str) -> Order:
                 unit_price=unit_price(ci), quantity=ci.quantity,
                 line_total=unit_price(ci) * ci.quantity,
             )
-        OrderStatusHistory.objects.create(order=order, from_status='', to_status=S.PENDING, changed_by=user,
-                                          note='Khách hàng đặt hàng')
+        OrderStatusHistory.objects.create(order=order, from_status='', to_status=order.status, changed_by=user,
+                                          source='customer', note='Khách hàng đặt hàng', created_at=now)
         if coupon:
             coupon_services.record_usage(coupon, user, order, discount)
         CartItem.objects.filter(pk__in=[ci.pk for ci in cart_items]).delete()
@@ -166,74 +171,102 @@ def create_order(user, data: CheckoutData, idempotency_key: str) -> Order:
 
 
 # ---------------------------------------------------------------- Máy trạng thái
-ADMIN, CUSTOMER, SYSTEM = 'admin', 'customer', 'system'
+# Vai trò thực hiện bước chuyển (ghi vào OrderStatusHistory.source)
+ADMIN, CUSTOMER, SYSTEM, PAYMENT = 'admin', 'customer', 'system', 'payment'
 
-# (từ, sang) -> tập vai trò được phép
+# (từ, sang) -> tập vai trò được phép. Mọi bước khác bị từ chối.
 TRANSITIONS: dict[tuple[str, str], set[str]] = {
-    (S.PENDING, S.CONFIRMED): {ADMIN},
-    (S.PENDING, S.CANCELLED): {CUSTOMER, ADMIN, SYSTEM},
-    (S.CONFIRMED, S.PREPARING): {ADMIN},
-    (S.CONFIRMED, S.CANCELLED): {CUSTOMER, ADMIN},
-    (S.PREPARING, S.SHIPPING): {ADMIN},
-    (S.PREPARING, S.CANCELLED): {ADMIN},
-    (S.SHIPPING, S.DELIVERED): {ADMIN},
-    (S.SHIPPING, S.CANCELLED): {ADMIN},
+    (S.AWAITING_PAYMENT, S.PENDING): {PAYMENT, SYSTEM},      # thanh toán online thành công
+    (S.AWAITING_PAYMENT, S.CANCELLED): {CUSTOMER, SYSTEM},   # khách hủy / quá hạn thanh toán
+    (S.PENDING, S.CONFIRMED): {ADMIN},                       # admin duyệt
+    (S.PENDING, S.CANCELLED): {ADMIN, CUSTOMER},             # admin từ chối / khách hủy
+    (S.CONFIRMED, S.PREPARING): {SYSTEM, ADMIN},
+    (S.PREPARING, S.SHIPPING): {SYSTEM, ADMIN},
+    (S.SHIPPING, S.DELIVERED): {SYSTEM, ADMIN},
+    (S.SHIPPING, S.DELIVERY_FAILED): {ADMIN},                # admin báo giao không thành công
+    (S.DELIVERY_FAILED, S.RETURNING): {SYSTEM, ADMIN},
+    (S.RETURNING, S.RETURNED): {SYSTEM, ADMIN},
 }
-REASON_REQUIRED = {(S.PREPARING, S.CANCELLED), (S.SHIPPING, S.CANCELLED)}
+# Bước tự động (đơn vị vận chuyển cập nhật) sau khi admin duyệt
+AUTO_NEXT = {S.CONFIRMED: S.PREPARING, S.PREPARING: S.SHIPPING, S.SHIPPING: S.DELIVERED,
+             S.DELIVERY_FAILED: S.RETURNING, S.RETURNING: S.RETURNED}
+CARRIER_NOTE = 'Đơn vị vận chuyển cập nhật'
+FINAL_STATUSES = {S.DELIVERED, S.RETURNED, S.CANCELLED}
 
 ACTION_LABELS = {
-    S.CONFIRMED: 'Xác nhận đơn', S.PREPARING: 'Chuẩn bị hàng', S.SHIPPING: 'Bắt đầu giao hàng',
-    S.DELIVERED: 'Đã giao thành công', S.CANCELLED: 'Hủy đơn',
+    S.CONFIRMED: 'Duyệt đơn', S.PREPARING: 'Chuyển sang Chuẩn bị hàng', S.SHIPPING: 'Chuyển sang Đang giao',
+    S.DELIVERED: 'Xác nhận giao thành công', S.DELIVERY_FAILED: 'Báo giao không thành công',
+    S.RETURNING: 'Chuyển sang Đang hoàn về', S.RETURNED: 'Xác nhận đã hoàn về shop', S.CANCELLED: 'Từ chối đơn',
 }
+REJECT_REASONS = ['Hết hàng', 'Không liên hệ được khách', 'Thông tin giao hàng không hợp lệ', 'Nghi ngờ đơn ảo']
+FAILED_REASONS = ['Khách không nghe máy', 'Khách từ chối nhận', 'Sai địa chỉ']
 
 
-def actor_role(actor) -> str:
+def actor_role(actor, source: str | None = None) -> str:
+    if source:
+        return source
     if actor is None:
         return SYSTEM
     return ADMIN if actor.is_staff else CUSTOMER
 
 
-def can_transition(order: Order, new_status: str, actor) -> tuple[bool, str]:
-    role = actor_role(actor)
+def can_transition(order: Order, new_status: str, actor, source: str | None = None) -> tuple[bool, str]:
+    role = actor_role(actor, source)
     allowed = TRANSITIONS.get((order.status, new_status))
     if not allowed:
-        return False, f'Không thể chuyển đơn từ "{order.get_status_display()}" sang "{S(new_status).label}".'
+        new_label = S(new_status).label if new_status in S.values else new_status
+        return False, f'Không thể chuyển trạng thái từ "{order.get_status_display()}" sang "{new_label}".'
     if role not in allowed:
         return False, 'Bạn không có quyền thực hiện thao tác này với đơn hàng.'
-    if role == CUSTOMER:
-        if order.user_id != actor.pk:
-            return False, 'Không tìm thấy đơn hàng.'
-        if order.status == S.CONFIRMED and order.payment_method != Order.PaymentMethod.COD:
-            return False, 'Đơn thanh toán online đã xác nhận, vui lòng liên hệ cửa hàng để hủy.'
+    if role == CUSTOMER and (actor is None or order.user_id != actor.pk):
+        return False, 'Không tìm thấy đơn hàng.'
     if new_status == S.CONFIRMED and order.is_online_payment and order.payment_status != PS.PAID:
-        return False, 'Đơn thanh toán online phải được thanh toán trước khi xác nhận.'
+        return False, 'Đơn thanh toán online phải được thanh toán trước khi duyệt.'
     return True, ''
 
 
 def available_transitions(order: Order, actor) -> list[tuple[str, str]]:
-    """Các hành động hợp lệ cho actor (dùng để chỉ hiện đúng nút trong giao diện)."""
-    result = []
-    for (from_status, to_status) in TRANSITIONS:
-        if from_status == order.status and can_transition(order, to_status, actor)[0]:
-            label = 'Giao thất bại / Hủy' if (from_status, to_status) == (S.SHIPPING, S.CANCELLED) else ACTION_LABELS[to_status]
-            result.append((to_status, label))
-    return result
+    """Các nút hợp lệ cho actor trên trang chi tiết đơn (admin chuyển tay khi cần)."""
+    return [(to_status, ACTION_LABELS[to_status]) for (from_status, to_status) in TRANSITIONS
+            if from_status == order.status and can_transition(order, to_status, actor)[0]]
 
 
-def change_order_status(order: Order, new_status: str, actor=None, note: str = '') -> Order:
-    """Hàm DUY NHẤT đổi trạng thái đơn: kiểm tra bảng chuyển trạng thái, ghi mốc thời gian,
-    lịch sử, xử lý kho / coupon / thanh toán – tất cả trong transaction.atomic()."""
+def _default_cancel_reason(role: str, old_status: str) -> str:
+    if role == CUSTOMER:
+        return Order.CancelReason.CUSTOMER_CANCELLED
+    if role == ADMIN and old_status == S.PENDING:
+        return Order.CancelReason.REJECTED_BY_ADMIN
+    return Order.CancelReason.OTHER
+
+
+def change_order_status(order: Order, new_status: str, actor=None, note: str = '', *, source: str | None = None,
+                        cancel_reason: str = '', failed_reason: str = '', at=None) -> Order:
+    """Hàm DUY NHẤT đổi trạng thái đơn (= transition_order): kiểm tra bảng chuyển trạng thái, ghi mốc thời gian, lịch sử,
+    xử lý kho / coupon / thanh toán / hoàn tiền – tất cả trong transaction.atomic().
+
+    Chống chạy trùng (2 request cùng lúc, gọi lại 2 lần): khóa đơn (select_for_update) VÀ đổi trạng thái bằng UPDATE có
+    điều kiện `status = trạng thái cũ` (SQLite không có khóa dòng) – request đến sau cập nhật 0 dòng -> bị từ chối,
+    nên không trừ/cộng kho hay ghi lịch sử 2 lần.
+    """
     with transaction.atomic():
         order = Order.objects.select_for_update().get(pk=order.pk)
-        ok, message = can_transition(order, new_status, actor)
+        ok, message = can_transition(order, new_status, actor, source)
         if not ok:
             raise OrderError(message, code='INVALID_TRANSITION')
-        if (order.status, new_status) in REASON_REQUIRED and not note.strip():
-            raise OrderError('Vui lòng nhập lý do hủy đơn.', {'note': 'Bắt buộc'}, code='REASON_REQUIRED')
+        role = actor_role(actor, source)
         old_status = order.status
-        now = timezone.now()
-        order.status = new_status
-        fields = ['status', 'updated_at']
+        note = (note or '').strip()
+        failed_reason = (failed_reason or '').strip() or (note if new_status == S.DELIVERY_FAILED else '')
+        if (old_status, new_status) == (S.PENDING, S.CANCELLED) and role == ADMIN and not note:
+            raise OrderError('Vui lòng chọn hoặc nhập lý do từ chối đơn.', {'note': 'Bắt buộc'}, code='REASON_REQUIRED')
+        if new_status == S.DELIVERY_FAILED and not failed_reason:
+            raise OrderError('Vui lòng chọn lý do giao không thành công.', {'note': 'Bắt buộc'}, code='REASON_REQUIRED')
+        now = at or timezone.now()
+        # Compare-and-swap: chỉ đổi nếu đơn VẪN ở trạng thái cũ
+        if not Order.objects.filter(pk=order.pk, status=old_status).update(status=new_status, status_changed_at=now):
+            raise OrderError('Đơn vừa được cập nhật bởi thao tác khác, vui lòng tải lại trang.', code='CONFLICT')
+        order.status, order.status_changed_at = new_status, now
+        fields = ['updated_at']
         if new_status == S.CONFIRMED:
             order.confirmed_at = now
             fields.append('confirmed_at')
@@ -243,7 +276,7 @@ def change_order_status(order: Order, new_status: str, actor=None, note: str = '
         elif new_status == S.DELIVERED:
             order.delivered_at = now
             fields.append('delivered_at')
-            if order.payment_method == Order.PaymentMethod.COD:
+            if order.payment_method == Order.PaymentMethod.COD:  # shipper đã thu tiền
                 order.payment_status = PS.PAID
                 order.paid_at = now
                 fields += ['payment_status', 'paid_at']
@@ -251,62 +284,177 @@ def change_order_status(order: Order, new_status: str, actor=None, note: str = '
             for item in order.items.all():
                 if item.product_id:
                     Product.objects.filter(pk=item.product_id).update(sold_count=F('sold_count') + item.quantity)
+        elif new_status == S.DELIVERY_FAILED:
+            order.failed_reason = failed_reason[:255]
+            fields.append('failed_reason')
+        elif new_status == S.RETURNED:
+            order.returned_at = now
+            fields.append('returned_at')
+            _restock(order, actor, InventoryTransaction.Type.RETURN_SHIPMENT, f'Hoàn hàng về kho – đơn {order.code}')
+            fields += _flag_refund_if_paid(order)
         elif new_status == S.CANCELLED:
             order.cancelled_at = now
-            order.cancel_reason = note
-            order.cancelled_by = actor_role(actor)
-            fields += ['cancelled_at', 'cancel_reason', 'cancelled_by']
+            order.cancel_note = note
+            order.cancel_reason = cancel_reason or _default_cancel_reason(role, old_status)
+            order.cancelled_by = {CUSTOMER: 'customer', ADMIN: 'admin'}.get(role, 'system')
+            fields += ['cancelled_at', 'cancel_note', 'cancel_reason', 'cancelled_by']
             _restock(order, actor)
             coupon_services.release_usage(order)
             if order.payment_status == PS.PAID:
-                order.payment_status = PS.REFUND_PENDING
+                fields += _flag_refund_if_paid(order)
             elif order.payment_status in (PS.PENDING, PS.FAILED):
                 order.payment_status = PS.FAILED if order.payment_status == PS.FAILED else PS.UNPAID
                 order.payments.filter(status='pending').update(status='cancelled')
-            fields.append('payment_status')
-        order.save(update_fields=fields)
-        OrderStatusHistory.objects.create(order=order, from_status=old_status, to_status=new_status,
-                                          changed_by=actor, note=note[:500])
+                fields.append('payment_status')
+        order.save(update_fields=sorted(set(fields)))
+        OrderStatusHistory.objects.create(order=order, from_status=old_status, to_status=new_status, changed_by=actor,
+                                          source=role, note=(note or failed_reason)[:500], created_at=now)
+        transaction.on_commit(lambda: _notify_customer(order.pk, new_status))
     return order
 
 
-def _restock(order: Order, actor) -> None:
+transition_order = change_order_status  # tên theo spec
+
+
+def _flag_refund_if_paid(order: Order) -> list[str]:
+    """Đơn đã thu tiền mà bị hủy / hoàn về -> Cần hoàn tiền (admin tự chuyển trả rồi bấm "Đánh dấu đã hoàn tiền")."""
+    if order.payment_status != PS.PAID or order.refund_status == Order.RefundStatus.REFUNDED:
+        return []
+    order.payment_status = PS.REFUND_PENDING
+    order.refund_status = Order.RefundStatus.PENDING_REFUND
+    return ['payment_status', 'refund_status']
+
+
+def _restock(order: Order, actor, tx_type=InventoryTransaction.Type.RETURN_CANCEL, note: str = '') -> None:
     for item in order.items.select_related('product'):
         if item.product_id:
-            adjust_stock(item.product, item.quantity, InventoryTransaction.Type.RETURN_CANCEL, actor,
-                         f'Hoàn kho do hủy đơn {order.code}', order=order)
+            adjust_stock(item.product, item.quantity, tx_type, actor, note or f'Hoàn kho do hủy đơn {order.code}', order=order)
             if item.variant_id:
                 ProductVariant.objects.filter(pk=item.variant_id).update(stock=F('stock') + item.quantity)
 
 
+CUSTOMER_MAIL = {
+    S.CONFIRMED: ('đã được xác nhận', 'Shop đã xác nhận đơn hàng và đang chuẩn bị hàng cho bạn.'),
+    S.SHIPPING: ('đang được giao', 'Đơn hàng đã được bàn giao cho đơn vị vận chuyển.'),
+    S.DELIVERED: ('đã giao thành công', 'Cảm ơn bạn đã mua sắm tại iParts Store!'),
+    S.DELIVERY_FAILED: ('giao không thành công', 'Đơn vị vận chuyển chưa giao được đơn hàng. Shop sẽ liên hệ với bạn.'),
+}
+
+
+def _notify_customer(order_pk: int, new_status: str) -> None:
+    """Email cho khách (dùng EMAIL_BACKEND đang cấu hình; lỗi gửi mail không ảnh hưởng đơn)."""
+    from django.core.mail import send_mail
+
+    order = Order.objects.filter(pk=order_pk).first()
+    if order is None or not order.recipient_email:
+        return
+    if new_status in CUSTOMER_MAIL:
+        title, body = CUSTOMER_MAIL[new_status]
+        if new_status == S.DELIVERY_FAILED and order.failed_reason:
+            body += f'\nLý do: {order.failed_reason}'
+    elif new_status == S.CANCELLED and order.cancel_reason == Order.CancelReason.REJECTED_BY_ADMIN:
+        title = 'bị từ chối'
+        body = f'Lý do: {order.cancel_note}'
+        if order.needs_refund:
+            body += '\nShop sẽ hoàn tiền cho bạn trong thời gian sớm nhất.'
+    else:
+        return
+    send_mail(f'[iParts Store] Đơn hàng {order.code} {title}', f'{body}\nMã đơn: {order.code}', None,
+              [order.recipient_email], fail_silently=True)
+
+
+def on_payment_success(order: Order, note: str = 'Thanh toán online thành công') -> Order:
+    """Gọi SAU khi đã đánh dấu đơn paid (IPN / return / webhook): Chờ thanh toán -> Chờ duyệt."""
+    if order.status == S.AWAITING_PAYMENT:
+        return change_order_status(order, S.PENDING, None, note, source=PAYMENT)
+    return order
+
+
 def mark_refunded(order: Order, actor, note: str) -> Order:
-    """Admin xác nhận đã hoàn tiền ngoài hệ thống (refund_pending -> refunded)."""
+    """Admin xác nhận đã hoàn tiền ngoài hệ thống (Cần hoàn tiền -> Đã hoàn tiền)."""
     with transaction.atomic():
         order = Order.objects.select_for_update().get(pk=order.pk)
-        if order.payment_status != PS.REFUND_PENDING:
-            raise OrderError('Đơn không ở trạng thái chờ hoàn tiền.')
+        if order.payment_status != PS.REFUND_PENDING and order.refund_status != Order.RefundStatus.PENDING_REFUND:
+            raise OrderError('Đơn không ở trạng thái cần hoàn tiền.')
+        now = timezone.now()
         order.payment_status = PS.REFUNDED
-        order.save(update_fields=['payment_status', 'updated_at'])
+        order.refund_status = Order.RefundStatus.REFUNDED
+        order.refunded_at = now
+        order.refund_note = (note or '')[:500]
+        order.save(update_fields=['payment_status', 'refund_status', 'refunded_at', 'refund_note', 'updated_at'])
         order.payments.filter(status='success').update(status='refunded')
         OrderStatusHistory.objects.create(order=order, from_status=order.status, to_status=order.status,
-                                          changed_by=actor, note=f'Đã hoàn tiền. {note}'.strip())
+                                          changed_by=actor, source=ADMIN, note=f'Đã hoàn tiền. {note}'.strip()[:500])
     return order
 
 
 def expire_unpaid_orders() -> int:
     """Hủy các đơn online quá hạn thanh toán (hoàn kho, hoàn lượt coupon). Trả về số đơn đã hủy."""
     expired = Order.objects.filter(
-        status=S.PENDING, payment_status__in=[PS.PENDING, PS.FAILED],
+        status=S.AWAITING_PAYMENT, payment_status__in=[PS.PENDING, PS.FAILED],
         payment_expires_at__lt=timezone.now(),
     ).exclude(payment_method=Order.PaymentMethod.COD)
     count = 0
     for order in expired:
         try:
-            change_order_status(order, S.CANCELLED, None, 'Quá hạn thanh toán')
+            change_order_status(order, S.CANCELLED, None, 'Quá hạn thanh toán', cancel_reason=Order.CancelReason.PAYMENT_EXPIRED)
             count += 1
         except OrderError:
             continue
     return count
+
+
+# ---------------------------------------------------------------- Tự động chuyển trạng thái (đơn vị vận chuyển)
+ADVANCE_LOCK_KEY = 'orders:auto-advance-lock'
+
+
+def advance_due_orders(now=None, catch_up: bool = False) -> int:
+    """Chuyển các đơn đã quá ORDER_AUTO_PROGRESS_SECONDS giây kể từ lần đổi trạng thái gần nhất sang bước kế tiếp.
+
+    - Mặc định: mỗi đơn đi ĐÚNG MỘT bước mỗi lần gọi (mốc thời gian = lúc gọi).
+    - catch_up=True (lệnh advance_orders): đơn bị bỏ lâu đi dồn đủ số bước đã quá hạn, mỗi bước ghi lịch sử lùi đúng mốc.
+    - ORDER_AUTO_PROGRESS_SECONDS = 0 -> không làm gì (admin chuyển tay).
+    Trả về số bước đã chuyển.
+    """
+    seconds = int(getattr(settings, 'ORDER_AUTO_PROGRESS_SECONDS', 0) or 0)
+    if seconds <= 0:
+        return 0
+    now = now or timezone.now()
+    step = timedelta(seconds=seconds)
+    pks = list(Order.objects.filter(status__in=list(AUTO_NEXT), status_changed_at__lte=now - step)
+               .order_by('status_changed_at').values_list('pk', flat=True)[:200])
+    moved = 0
+    for pk in pks:
+        while True:
+            order = Order.objects.filter(pk=pk).only('pk', 'status', 'status_changed_at').first()
+            if order is None or order.status not in AUTO_NEXT or not order.status_changed_at \
+                    or order.status_changed_at > now - step:
+                break
+            at = order.status_changed_at + step if catch_up else now
+            try:
+                change_order_status(order, AUTO_NEXT[order.status], None, CARRIER_NOTE, source=SYSTEM, at=at)
+            except OrderError:  # đơn vừa bị request khác chuyển -> bỏ qua
+                break
+            moved += 1
+            if not catch_up:
+                break
+    return moved
+
+
+def maybe_advance_due_orders() -> int:
+    """Gọi "lười" khi mở trang / API polling – tối đa 1 lần mỗi 3 giây (khóa bằng cache)."""
+    from django.core.cache import cache
+
+    if int(getattr(settings, 'ORDER_AUTO_PROGRESS_SECONDS', 0) or 0) <= 0:
+        return 0
+    if not cache.add(ADVANCE_LOCK_KEY, 1, 3):
+        return 0
+    try:
+        return advance_due_orders()
+    except Exception:  # không bao giờ làm hỏng trang vì lỗi chuyển trạng thái tự động
+        import logging
+        logging.getLogger('iparts').exception('Lỗi khi tự chuyển trạng thái đơn')
+        return 0
 
 
 def reorder(user, order: Order) -> int:

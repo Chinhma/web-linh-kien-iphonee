@@ -1,0 +1,28 @@
+{% extends 'base_admin.html' %}
+{% load static %}
+{% block page_actions %}<a href="{% url 'dashboard:review_list' %}" class="btn-secondary"><i data-lucide="list" class="h-4 w-4"></i>Tất cả đánh giá</a>{% endblock %}
+{% block content %}
+<div data-review-admin data-action-url="{% url 'dashboard:review_moderate' %}" data-mode="moderation">
+  <form method="get" class="card mb-4 flex flex-wrap items-end gap-2 p-4">
+    <div class="relative min-w-0 flex-1 sm:flex-none"><i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"></i><input name="q" value="{{ request.GET.q }}" placeholder="Tên sản phẩm, tên/email khách" class="form-input w-full py-2 pl-9 sm:w-72" aria-label="Tìm đánh giá"></div>
+    <select name="rating" class="form-input w-auto py-2" aria-label="Số sao"><option value="">Mọi số sao</option>{% for n in '54321' %}<option value="{{ n }}" {% if request.GET.rating == n %}selected{% endif %}>{{ n }} sao</option>{% endfor %}</select>
+    <label class="flex min-h-[40px] items-center gap-2 text-sm"><input type="checkbox" name="media" value="1" class="form-check" {% if request.GET.media == '1' %}checked{% endif %}>Có ảnh/video</label>
+    <button class="btn-secondary">Lọc</button>
+    {% if filtered %}<a href="{% url 'dashboard:review_moderation' %}" class="btn-ghost btn-sm">Xóa bộ lọc</a>{% endif %}
+    <span class="ml-auto text-sm text-muted"><strong class="text-text" data-pending-total>{{ total_pending }}</strong> đánh giá chờ duyệt · cũ nhất lên đầu</span>
+  </form>
+  {% if reviews %}
+    <label class="mb-3 flex w-fit cursor-pointer items-center gap-2 px-1 py-2 text-sm font-semibold"><input type="checkbox" class="form-check" data-select-all> Chọn tất cả ({{ reviews|length }})</label>
+  {% endif %}
+  <div class="space-y-4" data-card-list>
+    {% for r in reviews %}{% include 'dashboard/_review_card.html' %}{% endfor %}
+  </div>
+  <div class="card p-10 text-center {% if reviews %}hidden{% endif %}" data-empty>
+    <span class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-success"><i data-lucide="star" class="h-8 w-8"></i></span>
+    <p class="mt-3 text-lg font-bold">{% if filtered and total_pending %}Không có đánh giá chờ duyệt khớp bộ lọc{% else %}Không có đánh giá nào cần duyệt 🎉{% endif %}</p>
+  </div>
+  {% include 'dashboard/_review_bulk_bar.html' with can_approve=True can_reject=True %}
+</div>
+{% include 'dashboard/_reason_modal.html' with modal_id='reject-modal' title='Từ chối đánh giá' reasons=reject_reasons submit_label='Từ chối' %}
+{% endblock %}
+{% block scripts %}<script type="module" src="{% static 'js/dashboard/review-admin.js' %}?v=1"></script>{% endblock %}

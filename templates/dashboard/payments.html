@@ -1,6 +1,6 @@
 {% extends 'base_admin.html' %}
 {% block content %}
-<div class="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+<div class="mb-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
   {% for code, label in methods %}
     <div class="card p-5"><div class="text-xs text-muted">Thanh toán thành công – {{ label }}</div><div class="mt-1 text-xl font-bold">{{ totals|get_item:code|default:0|vnd }}</div></div>
   {% endfor %}

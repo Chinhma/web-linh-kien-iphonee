@@ -1,0 +1,35 @@
+<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <a href="{% url 'orders:list' %}" class="hit-area text-sm text-muted hover:text-primary">← Đơn hàng của tôi</a>
+    <h1 class="mt-1 flex flex-wrap items-center gap-2 text-2xl">Đơn {{ order.code }} {% status_badge order.status order.customer_status_label %}</h1>
+    <p class="text-sm text-muted">Đặt lúc {{ order.created_at|dt }}</p>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    {% if order.can_retry_payment %}{% if order.is_bank_transfer %}<a href="{% url 'payments:bank_transfer' order.code %}" class="btn-primary"><i data-lucide="qr-code" class="h-4 w-4"></i>Thanh toán ngay</a>{% else %}<a href="{% url 'payments:start' order.code %}" class="btn-primary"><i data-lucide="credit-card" class="h-4 w-4"></i>Thanh toán ngay</a>{% endif %}{% endif %}
+    {% if can_cancel %}<button type="button" class="btn-danger" data-modal-open="cancel-modal">Hủy đơn</button>{% endif %}
+    <form method="post" action="{% url 'orders:reorder' order.code %}">{% csrf_token %}<button type="submit" class="btn-secondary"><i data-lucide="rotate-ccw" class="h-4 w-4"></i>Mua lại</button></form>
+  </div>
+</div>
+
+<div class="card mb-6 space-y-4 p-5">
+  {% include 'includes/orders/stepper.html' %}
+  {% if order.status == 'awaiting_payment' %}
+    <p class="rounded-xl bg-slate-50 p-3 text-sm text-muted">Đơn hàng đang chờ bạn thanh toán{% if order.payment_expires_at %} (hạn {{ order.payment_expires_at|dt }}){% endif %}. Sau khi thanh toán, shop sẽ xác nhận đơn.</p>
+  {% elif order.status == 'pending' %}
+    <p class="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{% if order.payment_status == 'paid' %}Thanh toán thành công. {% endif %}Đơn hàng đang chờ shop xác nhận.</p>
+  {% elif order.status == 'cancelled' %}
+    <div class="flex items-start gap-3 rounded-xl bg-red-50 p-4 text-sm text-red-800">
+      <i data-lucide="x-circle" class="h-5 w-5 shrink-0"></i>
+      <div><strong>{% if order.cancel_reason == 'rejected_by_admin' %}Shop đã từ chối đơn hàng{% elif order.cancel_reason == 'payment_expired' %}Đơn đã hủy do quá hạn thanh toán{% elif order.cancel_reason == 'customer_cancelled' %}Bạn đã hủy đơn hàng{% else %}Đơn hàng đã bị hủy{% endif %}</strong> lúc {{ order.cancelled_at|dt }}.
+        {% if order.cancel_note %}<br>Lý do: {{ order.cancel_note }}{% endif %}
+        {% if order.refund_status == 'pending_refund' %}<br>Shop sẽ hoàn tiền cho bạn trong thời gian sớm nhất.{% elif order.refund_status == 'refunded' %}<br>Shop đã hoàn tiền cho bạn lúc {{ order.refunded_at|dt }}.{% endif %}</div>
+    </div>
+  {% elif order.failed_reason %}
+    <div class="flex items-start gap-3 rounded-xl bg-red-50 p-4 text-sm text-red-800">
+      <i data-lucide="triangle-alert" class="h-5 w-5 shrink-0"></i>
+      <div><strong>Giao hàng không thành công</strong>: {{ order.failed_reason }}.
+        {% if order.status == 'returned' %}<br>Đơn hàng đã được hoàn về shop.{% else %}<br>Đơn hàng đang được hoàn về shop. Shop sẽ liên hệ với bạn.{% endif %}
+        {% if order.refund_status == 'pending_refund' %}<br>Shop sẽ hoàn tiền cho bạn trong thời gian sớm nhất.{% elif order.refund_status == 'refunded' %}<br>Shop đã hoàn tiền cho bạn lúc {{ order.refunded_at|dt }}.{% endif %}</div>
+    </div>
+  {% endif %}
+</div>

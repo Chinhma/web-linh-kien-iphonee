@@ -2,6 +2,7 @@
 import { apiFetch } from '../core/api.js';
 import { openModal } from '../core/modal.js';
 import { el, formatVnd } from '../core/utils.js';
+import { startOrderFeed } from './order-feed.js';
 
 const { Chart } = window;
 const root = document.querySelector('[data-charts]');
@@ -119,6 +120,31 @@ async function ordersByStatus() {
     options: { maintainAspectRatio: false, plugins: { legend: { display: false } },
       scales: { y: { beginAtZero: true, ticks: { precision: 0 } }, x: { grid: { display: false } } } },
   });
+}
+
+// Thẻ số liệu + biểu đồ tự cập nhật khi đơn đổi trạng thái (vd sang Giao thành công) – kiểm tra mỗi 10 giây
+function setKpis(summary) {
+  document.querySelectorAll('[data-kpi]').forEach((node) => {
+    const v = summary[node.dataset.kpi];
+    if (v === undefined) return;
+    const fmt = node.dataset.format || (node.dataset.kpi === 'revenue' ? 'vnd' : '');
+    const text = v === null ? '—' : fmt === 'vnd' ? formatVnd(v) : fmt === 'pct' ? `${v}%` : String(v);
+    if (node.textContent.trim() === text) return;
+    node.textContent = text;
+    node.classList.remove('status-flash');
+    void node.offsetWidth;
+    node.classList.add('status-flash');
+  });
+}
+
+if (root) {
+  startOrderFeed(async (data) => {
+    if (!data.changed.length) return;
+    const summary = await load('summary');
+    if (summary) setKpis(summary);
+    ordersByStatus();
+    trend(document.querySelector('[data-trend-tabs] .is-active')?.dataset.period || '7d');
+  }, { interval: 10000 });
 }
 
 if (root) {

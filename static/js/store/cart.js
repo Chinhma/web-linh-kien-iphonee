@@ -9,12 +9,14 @@ function applySummary(data) {
   updateCounters(data);
   page.querySelector('[data-subtotal]').textContent = formatVnd(data.subtotal);
   page.querySelector('[data-discount]').textContent = `-${formatVnd(data.discount)}`;
-  page.querySelector('[data-total]').textContent = formatVnd(data.total);
-  page.querySelector('[data-selected-count]').textContent = data.selected_count;
-  const btn = page.querySelector('[data-checkout-btn]');
-  btn.classList.toggle('pointer-events-none', !data.can_checkout);
-  btn.classList.toggle('opacity-50', !data.can_checkout);
-  btn.setAttribute('aria-disabled', String(!data.can_checkout));
+  // Tổng + nút thanh toán có 2 chỗ (khối tóm tắt và thanh dính đáy trên điện thoại)
+  page.querySelectorAll('[data-total]').forEach((n) => { n.textContent = formatVnd(data.total); });
+  page.querySelectorAll('[data-selected-count]').forEach((n) => { n.textContent = data.selected_count; });
+  page.querySelectorAll('[data-checkout-btn]').forEach((btn) => {
+    btn.classList.toggle('pointer-events-none', !data.can_checkout);
+    btn.classList.toggle('opacity-50', !data.can_checkout);
+    btn.setAttribute('aria-disabled', String(!data.can_checkout));
+  });
   Object.entries(data.lines || {}).forEach(([id, line]) => {
     const row = page.querySelector(`[data-cart-line="${id}"]`);
     if (!row) return;

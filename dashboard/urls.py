@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import catalog, extra, home, sales, system
+from .views import approval, bank, banners, catalog, extra, home, reviews, sales, system
 from .views.crud import make_views
 
 app_name = 'dashboard'
@@ -55,6 +55,11 @@ urlpatterns = [
     # Bán hàng
     path('don-hang/', sales.order_list, name='order_list'),
     path('don-hang/hang-loat/', sales.order_bulk, name='order_bulk'),
+    path('don-hang/duyet/', approval.approval_list, name='order_approval'),
+    path('don-hang/duyet/thao-tac/', approval.approval_action, name='order_approval_action'),
+    path('don-hang/trang-thai-moi/', approval.status_feed, name='order_status_feed'),
+    path('don-hang/<str:code>/tu-choi/', approval.order_reject, name='order_reject'),
+    path('don-hang/<str:code>/giao-khong-thanh-cong/', approval.order_delivery_failed, name='order_delivery_failed'),
     path('don-hang/<str:code>/', sales.order_detail, name='order_detail'),
     path('don-hang/<str:code>/trang-thai/', sales.order_change_status, name='order_change_status'),
     path('don-hang/<str:code>/hoan-tien/', sales.order_refunded, name='order_refunded'),
@@ -62,13 +67,20 @@ urlpatterns = [
     path('don-hang/<str:code>/in/', sales.order_print, name='order_print'),
     path('thanh-toan/', sales.payment_list, name='payment_list'),
     path('thanh-toan/<int:pk>/', sales.payment_detail, name='payment_detail'),
+    path('thanh-toan/chuyen-khoan/', bank.bank_transaction_list, name='bank_transactions'),
+    path('thanh-toan/chuyen-khoan/<int:pk>/gan-don/', bank.bank_transaction_assign, name='bank_transaction_assign'),
+    path('don-hang/<str:code>/xac-nhan-chuyen-khoan/', bank.order_bank_confirm, name='order_bank_confirm'),
+    path('don-hang/<str:code>/hoan-tien-chuyen-khoan/', bank.order_bank_refund, name='order_bank_refund'),
     path('thanh-toan/cho-hoan-tien/', extra.payment_refunds, name='payment_refunds'),
     path('khach-hang/', sales.customer_list, name='customer_list'),
     path('khach-hang/<int:pk>/', sales.customer_detail, name='customer_detail'),
     path('khach-hang/<int:pk>/khoa/', sales.customer_toggle_active, name='customer_toggle_active'),
     path('khach-hang/<int:pk>/dat-lai-mat-khau/', sales.customer_send_reset, name='customer_send_reset'),
-    path('danh-gia/', sales.review_list, name='review_list'),
-    path('danh-gia/thao-tac/', sales.review_action, name='review_action'),
+    path('danh-gia/', reviews.review_moderation, name='review_moderation'),
+    path('danh-gia/tat-ca/', reviews.review_list, name='review_list'),
+    path('danh-gia/thao-tac/', reviews.review_moderate, name='review_moderate'),
+    path('danh-gia/<int:pk>/tra-loi/', reviews.review_reply, name='review_reply'),
+    path('danh-gia/<int:pk>/xoa/', reviews.review_delete, name='review_delete'),
     *crud_urls('coupon', 'ma-giam-gia'),
     path('ma-giam-gia/<int:pk>/', sales.coupon_detail, name='coupon_detail'),
     path('khuyen-mai/giam-gia-hang-loat/', extra.bulk_discount, name='bulk_discount'),
@@ -89,7 +101,12 @@ urlpatterns = [
     # Nội dung
     path('api/sap-xep/<slug:model>/', extra.reorder, name='reorder'),
     path('api/xem-truoc-noi-dung/', extra.markdown_preview, name='markdown_preview'),
-    *crud_urls('banner', 'banner'),
+    # Banner trang chủ: danh sách / xóa dùng CRUD chung, form riêng có xem trước trực tiếp
+    path('banner/', make_views('banner')[0], name='banner_list'),
+    path('banner/them/', banners.banner_form, name='banner_add'),
+    path('banner/<int:pk>/sua/', banners.banner_form, name='banner_edit'),
+    path('banner/<int:pk>/xoa/', make_views('banner')[2], name='banner_delete'),
+    path('banner/<int:pk>/thu-tu/', banners.banner_set_order, name='banner_set_order'),
     *crud_urls('page', 'trang-noi-dung'),
     *crud_urls('faq', 'faq'),
     path('newsletter/', system.newsletter_list, name='newsletter'),

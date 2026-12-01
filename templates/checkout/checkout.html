@@ -12,7 +12,7 @@
     {{ form.idempotency_key }}
     <div class="space-y-6">
       {# 1. Thông tin nhận hàng #}
-      <section class="card p-5 md:p-6">
+      <section class="card p-4 md:p-6">
         <h2 class="mb-4 flex items-center gap-2 text-lg font-bold"><span class="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-sm text-white">1</span>Thông tin nhận hàng</h2>
         {% if addresses %}
           <div class="mb-4 grid gap-3 sm:grid-cols-2" data-address-cards>
@@ -42,7 +42,7 @@
       </section>
 
       {# 2. Vận chuyển #}
-      <section class="card p-5 md:p-6">
+      <section class="card p-4 md:p-6">
         <h2 class="mb-4 flex items-center gap-2 text-lg font-bold"><span class="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-sm text-white">2</span>Phương thức vận chuyển</h2>
         <div class="grid gap-3 sm:grid-cols-2">
           {% for value, label in form.fields.shipping_method.choices %}
@@ -58,22 +58,22 @@
       </section>
 
       {# 3. Thanh toán #}
-      <section class="card p-5 md:p-6">
+      <section class="card p-4 md:p-6">
         <h2 class="mb-4 flex items-center gap-2 text-lg font-bold"><span class="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-sm text-white">3</span>Phương thức thanh toán</h2>
         <div class="grid gap-3">
-          {% for value, label in form.fields.payment_method.choices %}
+          {% for value, label in form.fields.payment_method.choices %}{% if value not in hidden_methods %}
             {% with enabled=methods|get_item:value %}
               <label class="card flex items-center gap-3 p-4 {% if enabled %}cursor-pointer has-[:checked]:border-primary has-[:checked]:bg-primary-light/40{% else %}cursor-not-allowed opacity-50{% endif %}">
                 <input type="radio" name="payment_method" value="{{ value }}" class="text-primary focus:ring-primary" {% if not enabled %}disabled{% elif form.payment_method.value == value %}checked{% endif %}>
-                <span class="flex h-10 w-10 items-center justify-center rounded-lg {% if value == 'cod' %}bg-green-100 text-success{% elif value == 'vnpay' %}bg-blue-100 text-primary{% else %}bg-pink-100 text-pink-600{% endif %}">
-                  {% if value == 'cod' %}<i data-lucide="banknote"></i>{% elif value == 'vnpay' %}<span class="text-xs font-extrabold">VNPAY</span>{% else %}<span class="text-xs font-extrabold">MoMo</span>{% endif %}
+                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg {% if value == 'cod' %}bg-green-100 text-success{% elif value == 'vnpay' %}bg-blue-100 text-primary{% elif value == 'bank_transfer' %}bg-sky-100 text-sky-700{% else %}bg-pink-100 text-pink-600{% endif %}">
+                  {% if value == 'cod' %}<i data-lucide="banknote"></i>{% elif value == 'vnpay' %}<span class="text-xs font-extrabold">VNPAY</span>{% elif value == 'bank_transfer' %}<i data-lucide="qr-code"></i>{% else %}<span class="text-xs font-extrabold">MoMo</span>{% endif %}
                 </span>
                 <span class="flex-1">
                   <span class="block font-semibold">{{ label }}</span>
-                  <span class="text-sm text-muted">{% if not enabled %}Đang bảo trì{% elif value == 'cod' %}Thanh toán tiền mặt khi nhận hàng{% else %}Thanh toán online qua cổng {{ label }} (hạn 15 phút){% endif %}</span>
+                  <span class="text-sm text-muted">{% if not enabled %}Đang bảo trì{% elif value == 'cod' %}Thanh toán tiền mặt khi nhận hàng{% elif value == 'bank_transfer' %}Quét mã VietQR bằng app ngân hàng – xác nhận tự động trong vài giây{% else %}Thanh toán online qua cổng {{ label }} (hạn 15 phút){% endif %}</span>
                 </span>
               </label>
-            {% endwith %}
+            {% endwith %}{% endif %}
           {% endfor %}
           {% for error in form.payment_method.errors %}<p class="form-error">{{ error }}</p>{% endfor %}
         </div>
@@ -100,14 +100,25 @@
           <div class="flex justify-between border-t border-border pt-3 text-base font-bold"><dt>Tổng thanh toán</dt><dd class="text-xl text-primary" data-grand-total></dd></div>
         </dl>
         <p class="mt-2 text-xs text-muted">Số tiền cuối cùng được hệ thống tính lại khi đặt hàng.</p>
-        <div class="mt-4">{% include 'includes/components/field.html' with field=form.agree extra_label='' %}<a href="{% url 'core:page' 'dieu-khoan' %}" target="_blank" class="link ml-6 text-xs">Xem điều khoản</a></div>
+        <div class="mt-4">{% include 'includes/components/field.html' with field=form.agree extra_label='' %}<a href="{% url 'core:page' 'dieu-khoan' %}" target="_blank" class="link ml-6 inline-block text-xs max-lg:py-3 lg:inline">Xem điều khoản</a></div>
         <button type="submit" class="btn-primary btn-lg mt-4 w-full" data-place-order>Đặt hàng</button>
-        <a href="{% url 'cart:cart' %}" class="mt-3 block text-center text-sm text-muted hover:text-primary">← Quay lại giỏ hàng</a>
+        <a href="{% url 'cart:cart' %}" class="mt-3 block text-center text-sm text-muted hover:text-primary max-lg:mt-1 max-lg:py-3">← Quay lại giỏ hàng</a>
       </div>
     </aside>
+    {# Điện thoại: Tổng thanh toán + nút Đặt hàng dính đáy #}
+    <div class="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-white/95 pb-safe shadow-[0_-4px_16px_rgba(15,23,42,.08)] backdrop-blur lg:hidden" data-bottom-bar>
+      <div class="container-x flex items-center gap-3 py-2.5">
+        <div class="min-w-0 flex-1">
+          <div class="text-xs text-muted">Tổng thanh toán</div>
+          <div class="text-lg font-bold text-primary" data-grand-total></div>
+        </div>
+        <button type="submit" class="btn-primary shrink-0 px-6" data-place-order>Đặt hàng</button>
+      </div>
+    </div>
   </form>
+
 </div>
 {{ checkout_data|json_script:'checkout-data' }}
 {% endblock %}
 
-{% block scripts %}<script type="module" src="{% static 'js/store/checkout.js' %}"></script>{% endblock %}
+{% block scripts %}<script type="module" src="{% static 'js/store/checkout.js' %}?v=2"></script>{% endblock %}

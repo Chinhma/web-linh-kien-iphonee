@@ -12,7 +12,7 @@ function updateTotal() {
   const method = form.querySelector('input[name="shipping_method"]:checked')?.value || 'standard';
   const fee = data.fees[method] || 0;
   form.querySelector('[data-shipping-fee]').textContent = fee ? formatVnd(fee) : 'Miễn phí';
-  form.querySelector('[data-grand-total]').textContent = formatVnd(data.subtotal - data.discount + fee);
+  form.querySelectorAll('[data-grand-total]').forEach((n) => { n.textContent = formatVnd(data.subtotal - data.discount + fee); });
 }
 
 form.querySelectorAll('input[name="shipping_method"]').forEach((r) => r.addEventListener('change', updateTotal));
@@ -89,5 +89,5 @@ form.addEventListener('submit', (e) => {
     return;
   }
   form.dataset.submitting = '1';
-  setLoading(form.querySelector('[data-place-order]'), true);
+  form.querySelectorAll('[data-place-order]').forEach((b) => setLoading(b, true));
 });

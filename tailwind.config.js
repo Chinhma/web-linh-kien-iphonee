@@ -1,6 +1,8 @@
 /** Cấu hình Tailwind cho iParts Store – màu theo Design System (Phần 5.2). */
 module.exports = {
   content: ['./templates/**/*.html', './**/templates/**/*.html', './static/js/**/*.js', './core/templatetags/*.py'],
+  // Badge trạng thái được ghép tên động (badge-${màu}) ở template tag / JS
+  safelist: ['badge-primary', 'badge-primary-strong', 'badge-success', 'badge-warning', 'badge-danger', 'badge-muted', 'badge-purple'],
   theme: {
     extend: {
       colors: {

@@ -7,6 +7,7 @@ import { openModal } from '../core/modal.js';
 const gallery = document.querySelector('[data-gallery]');
 const mainImg = gallery?.querySelector('[data-gallery-image]');
 const thumbs = [...(gallery?.querySelectorAll('[data-gallery-thumb]') || [])];
+const dots = [...(gallery?.querySelectorAll('[data-gallery-dot]') || [])];  // chấm chỉ số trên điện thoại
 const sources = thumbs.length ? thumbs.map((t) => t.dataset.galleryThumb) : [mainImg?.src];
 let current = 0;
 
@@ -16,6 +17,12 @@ function show(index) {
   thumbs.forEach((t, i) => {
     t.classList.toggle('border-primary', i === current);
     t.classList.toggle('border-border', i !== current);
+  });
+  dots.forEach((d, i) => {
+    d.classList.toggle('w-5', i === current);
+    d.classList.toggle('bg-primary', i === current);
+    d.classList.toggle('w-2', i !== current);
+    d.classList.toggle('bg-slate-300', i !== current);
   });
   const lb = document.querySelector('[data-lightbox-image]');
   if (lb) lb.src = sources[current];
@@ -50,7 +57,7 @@ function openTab(name) {
 }
 tabs?.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => openTab(b.dataset.tab)));
 document.querySelectorAll('[data-open-tab]').forEach((a) => a.addEventListener('click', () => openTab(a.dataset.openTab)));
-if (location.hash === '#tab-reviews' || new URLSearchParams(location.search).has('sao') || new URLSearchParams(location.search).has('trang_dg')) {
+if (location.hash === '#tab-reviews' || location.hash === '#danh-gia' || new URLSearchParams(location.search).has('sao') || new URLSearchParams(location.search).has('trang_dg')) {
   openTab('reviews');
 }
 

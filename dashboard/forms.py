@@ -52,11 +52,62 @@ class IPhoneModelForm(StyledModelForm):
         widgets = {'description': forms.Textarea(attrs={'rows': 3})}
 
 
+DT_LOCAL = {'type': 'datetime-local'}
+
+
 class BannerForm(StyledModelForm):
+    """Banner trang chủ: ảnh hoặc video. Kiểm tra file nằm ở validator của model (đuôi + nội dung + dung lượng)."""
+
     class Meta:
         model = Banner
-        fields = ['title', 'subtitle', 'image', 'button_text', 'button_url', 'display_order', 'is_active']
-        help_texts = {'image': 'Khuyến nghị 1600×600 px (JPG/PNG/WebP, tối đa 5MB).', 'button_url': 'Ví dụ: /san-pham/ hoặc /danh-muc/pin/'}
+        fields = ['media_type', 'image', 'image_mobile', 'video', 'video_poster', 'title', 'subtitle', 'button_text',
+                  'button_url', 'text_position', 'overlay', 'display_order', 'is_active', 'start_at', 'end_at']
+        widgets = {
+            'media_type': forms.RadioSelect,
+            'text_position': forms.RadioSelect,
+            'image': forms.ClearableFileInput(attrs={'accept': '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp'}),
+            'image_mobile': forms.ClearableFileInput(attrs={'accept': '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp'}),
+            'video_poster': forms.ClearableFileInput(attrs={'accept': '.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp'}),
+            'video': forms.ClearableFileInput(attrs={'accept': '.mp4,.webm,video/mp4,video/webm'}),
+            'start_at': forms.DateTimeInput(attrs=DT_LOCAL, format='%Y-%m-%dT%H:%M'),
+            'end_at': forms.DateTimeInput(attrs=DT_LOCAL, format='%Y-%m-%dT%H:%M'),
+        }
+        help_texts = {
+            'image': 'JPG/PNG/WebP, tối đa 5 MB. Khuyến nghị 1920×720 px (tỉ lệ khoảng 8:3).',
+            'image_mobile': 'Tùy chọn, dùng cho màn hình ≤ 768px. Khuyến nghị 1080×1080 hoặc 1080×1350 px.',
+            'video': 'MP4 (H.264) hoặc WebM, tối đa 20 MB. Nên là video ngắn 5–15 giây, không cần tiếng (luôn phát tắt tiếng).',
+            'video_poster': 'JPG/PNG/WebP, tối đa 5 MB – hiện trong lúc video đang tải.',
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ('start_at', 'end_at'):
+            self.fields[name].input_formats = ['%Y-%m-%dT%H:%M', '%Y-%m-%d %H:%M', '%Y-%m-%d %H:%M:%S']
+
+    def _post_clean(self):
+        super()._post_clean()
+        # File tải lên đã báo lỗi riêng (sai định dạng / quá lớn) thì không báo thêm "cần chọn ảnh/video"
+        for name, msg in (('image', 'Banner loại Ảnh cần chọn ảnh.'), ('video', 'Banner loại Video cần chọn file video.')):
+            errs = self.errors.get(name)
+            if errs and len(errs) > 1 and msg in errs:
+                self.errors[name] = self.error_class([e for e in errs if e != msg])
+
+
+def banner_image_warning(banner) -> str:
+    """Cảnh báo (không chặn) nếu ảnh banner lệch xa tỉ lệ khuyến nghị 1920×720 (8:3)."""
+    if banner.is_video or not banner.image:
+        return ''
+    try:
+        width, height = banner.image.width, banner.image.height
+    except (OSError, ValueError):
+        return ''
+    if not height:
+        return ''
+    ratio = width / height
+    if abs(ratio - 8 / 3) / (8 / 3) > 0.15 or width < 1200:
+        return (f'Ảnh banner đang là {width}×{height} px (tỉ lệ {ratio:.2f}:1). Khuyến nghị 1920×720 px (8:3) '
+                'để không bị cắt hoặc mờ trên trang chủ.')
+    return ''
 
 
 class PageForm(StyledModelForm):
@@ -93,6 +144,12 @@ class CategoryLeafChoiceField(forms.ModelChoiceField):
         super().__init__(Category.objects.all(), *args, **kwargs)
 
     def _get_choices(self):
+        # Lười (lazy): chỉ truy vấn DB khi render/validate – KHÔNG truy vấn lúc import (DB mới chưa migrate vẫn chạy được)
+        from django.utils.choices import CallableChoiceIterator
+
+        return CallableChoiceIterator(self._build_groups)
+
+    def _build_groups(self):
         groups = [('', '— Chọn danh mục —')]
         for parent in Category.objects.filter(parent__isnull=True).prefetch_related('children').order_by('display_order'):
             children = list(parent.children.order_by('display_order', 'name'))

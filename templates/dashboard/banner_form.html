@@ -1,0 +1,121 @@
+{% extends 'base_admin.html' %}
+{% load static %}
+{% block page_actions %}<a href="{% url 'dashboard:banner_list' %}" class="btn-ghost"><i data-lucide="arrow-left" class="h-4 w-4"></i>Banner trang chủ</a>{% endblock %}
+{% block content %}
+<form method="post" enctype="multipart/form-data" class="pb-24" data-dirty-check data-banner-form novalidate>
+  {% csrf_token %}
+  {% if form.errors %}
+    <div class="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-danger" role="alert">
+      <strong>Vui lòng sửa các lỗi sau:</strong>
+      <ul class="mt-1 list-disc pl-5">{% for field in form %}{% for e in field.errors %}<li>{{ field.label }}: {{ e }}</li>{% endfor %}{% endfor %}{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>
+    </div>
+  {% endif %}
+
+  {# ---------- Xem trước trực tiếp (giống slide trên trang chủ) ---------- #}
+  <section class="card mb-5 p-4 md:p-5">
+    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <h2 class="flex items-center gap-2 text-base font-bold"><i data-lucide="eye" class="h-4 w-4"></i>Xem trước</h2>
+      <div class="inline-flex rounded-lg border border-border p-0.5 text-xs font-semibold" role="group" aria-label="Kích thước xem trước">
+        <button type="button" class="rounded-md bg-primary px-3 py-1.5 text-white" data-pv-device="desktop" aria-pressed="true"><i data-lucide="monitor" class="mr-1 inline h-3.5 w-3.5"></i>Máy tính</button>
+        <button type="button" class="rounded-md px-3 py-1.5 text-muted" data-pv-device="mobile" aria-pressed="false"><i data-lucide="smartphone" class="mr-1 inline h-3.5 w-3.5"></i>Điện thoại</button>
+      </div>
+    </div>
+    <div class="mx-auto transition-all" data-pv-frame>
+      <div class="relative flex min-h-[240px] overflow-hidden rounded-modal bg-[#0F172A] md:min-h-[296px]" data-pv-box
+           data-image-url="{% if instance.image %}{{ instance.image.url }}{% endif %}"
+           data-image-mobile-url="{% if instance.image_mobile %}{{ instance.image_mobile.url }}{% endif %}"
+           data-video-url="{% if instance.video %}{{ instance.video.url }}{% endif %}"
+           data-poster-url="{% if instance.video_poster %}{{ instance.video_poster.url }}{% endif %}">
+        <img alt="" class="absolute inset-0 hidden h-full w-full object-cover" data-pv-image>
+        <video muted loop playsinline autoplay class="pointer-events-none absolute inset-0 hidden h-full w-full object-cover" data-pv-video aria-hidden="true"></video>
+        <div class="absolute inset-0 hidden items-center justify-center text-sm text-slate-400" data-pv-empty><span class="flex items-center gap-2"><i data-lucide="image-plus" class="h-5 w-5"></i>Chọn ảnh hoặc video để xem trước</span></div>
+        <div class="pointer-events-none absolute inset-0" data-pv-overlay></div>
+        <div class="relative grid w-full items-center gap-6 p-6 pb-12 text-white" data-pv-grid>
+          <div data-pv-text>
+            <p class="text-2xl font-bold leading-tight text-white md:text-4xl" data-pv-title></p>
+            <p class="mt-4 max-w-lg text-blue-100" data-pv-subtitle></p>
+            <span class="btn-white btn-lg pointer-events-none mt-6" data-pv-button></span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="mt-2 text-xs text-muted" data-pv-note>Khung xem trước dùng đúng kiểu chữ, lớp phủ và vị trí như trên trang chủ.</p>
+  </section>
+
+  <div class="grid gap-5 xl:grid-cols-2">
+    <div class="min-w-0 space-y-5">
+      {# ---------- Loại banner + file ---------- #}
+      <section class="card p-5 md:p-6">
+        <h2 class="mb-3 text-base font-bold">Loại banner</h2>
+        <div class="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Loại banner">
+          {% for radio in form.media_type %}
+            <label class="card flex cursor-pointer items-center gap-3 p-4 has-[:checked]:border-primary has-[:checked]:bg-primary-light/40">
+              {{ radio.tag }}
+              <i data-lucide="{% if radio.data.value == 'video' %}video{% else %}image{% endif %}" class="h-5 w-5 text-primary"></i>
+              <span class="font-semibold">{{ radio.choice_label }}</span>
+            </label>
+          {% endfor %}
+        </div>
+        {% for e in form.media_type.errors %}<p class="form-error">{{ e }}</p>{% endfor %}
+
+        <div class="mt-5 grid gap-4" data-media-group="image">
+          {% include 'includes/components/field.html' with field=form.image %}
+          <p class="-mt-2 hidden text-xs font-medium text-amber-700" data-file-warning="image"></p>
+          {% include 'includes/components/field.html' with field=form.image_mobile %}
+          <p class="-mt-2 hidden text-xs font-medium text-amber-700" data-file-warning="image_mobile"></p>
+        </div>
+        <div class="mt-5 grid gap-4" data-media-group="video">
+          {% include 'includes/components/field.html' with field=form.video %}
+          <p class="-mt-2 hidden text-xs font-medium text-amber-700" data-file-warning="video"></p>
+          {% include 'includes/components/field.html' with field=form.video_poster %}
+          <p class="-mt-2 hidden text-xs font-medium text-amber-700" data-file-warning="video_poster"></p>
+        </div>
+      </section>
+
+      {# ---------- Hiển thị ---------- #}
+      <section class="card p-5 md:p-6">
+        <h2 class="mb-3 text-base font-bold">Hiển thị</h2>
+        <div class="grid gap-4 sm:grid-cols-2">
+          {% include 'includes/components/field.html' with field=form.display_order %}
+          <div class="flex items-end pb-2">{% include 'includes/components/field.html' with field=form.is_active %}</div>
+          {% include 'includes/components/field.html' with field=form.start_at %}
+          {% include 'includes/components/field.html' with field=form.end_at %}
+        </div>
+      </section>
+    </div>
+
+    {# ---------- Nội dung ---------- #}
+    <section class="card min-w-0 p-5 md:p-6">
+      <h2 class="mb-3 text-base font-bold">Nội dung</h2>
+      <div class="grid gap-4">
+        {% include 'includes/components/field.html' with field=form.title %}
+        {% include 'includes/components/field.html' with field=form.subtitle %}
+        <div class="grid gap-4 sm:grid-cols-2">
+          {% include 'includes/components/field.html' with field=form.button_text %}
+          {% include 'includes/components/field.html' with field=form.button_url %}
+        </div>
+        <div>
+          <span class="form-label">{{ form.text_position.label }}</span>
+          <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="{{ form.text_position.label }}">
+            {% for radio in form.text_position %}
+              <label class="card flex cursor-pointer items-center justify-center gap-2 p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary-light/40">
+                {{ radio.tag }}<i data-lucide="{% if radio.data.value == 'center' %}align-center{% elif radio.data.value == 'right' %}align-right{% else %}align-left{% endif %}" class="h-4 w-4"></i>{{ radio.choice_label }}
+              </label>
+            {% endfor %}
+          </div>
+        </div>
+        {% include 'includes/components/field.html' with field=form.overlay %}
+      </div>
+    </section>
+  </div>
+
+  <div class="fixed bottom-0 left-0 right-0 z-30 border-t border-border bg-white/95 backdrop-blur lg:left-[260px]" data-form-bar>
+    <div class="flex flex-wrap items-center justify-end gap-2 px-4 py-3 lg:px-6">
+      <a href="{% url 'dashboard:banner_list' %}" class="btn-ghost">Hủy</a>
+      <button type="submit" name="save_add" value="1" class="btn-secondary">Lưu & thêm mới</button>
+      <button type="submit" class="btn-primary"><i data-lucide="save" class="h-4 w-4"></i>Lưu</button>
+    </div>
+  </div>
+</form>
+{% endblock %}
+{% block scripts %}<script type="module" src="{% static 'js/dashboard/banner-form.js' %}"></script>{% endblock %}

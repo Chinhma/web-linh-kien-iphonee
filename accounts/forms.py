@@ -104,6 +104,7 @@ class ProfileForm(forms.ModelForm):
         self.fields['full_name'].required = True
         self.fields['full_name'].min_length = 2
         self.fields['phone'].validators.append(validate_vn_phone)
+        self.fields['phone'].widget.attrs.update({'type': 'tel', 'inputmode': 'tel', 'autocomplete': 'tel'})
         profile = getattr(self.instance, 'profile', None)
         if profile:
             self.fields['date_of_birth'].initial = profile.date_of_birth
@@ -157,6 +158,8 @@ class AddressForm(AdministrativeAreaMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields['phone'].validators.append(validate_vn_phone)
+        self.fields['phone'].widget.attrs.update({'type': 'tel', 'inputmode': 'tel', 'autocomplete': 'tel'})
+        self.fields['full_name'].widget.attrs.setdefault('autocomplete', 'name')
         self.add_area_fields()
         if self.instance.pk:
             self.initial.setdefault('province_code', self.instance.province_code)

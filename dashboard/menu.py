@@ -19,7 +19,9 @@ def _pending_orders():
 def _refund_pending():
     from orders.models import Order
 
-    return Order.objects.filter(payment_status='refund_pending').count()
+    from django.db.models import Q
+
+    return Order.objects.filter(Q(payment_status='refund_pending') | Q(refund_status='pending_refund')).count()
 
 
 def _pending_reviews():
@@ -40,8 +42,15 @@ def _new_contacts():
     return ContactMessage.objects.filter(is_read=False).count()
 
 
+def _bank_tx_need_action():
+    """Giao dịch chuyển khoản cần admin xử lý tay (không khớp đơn / sai số tiền)."""
+    from payments.models import BankTransaction
+
+    return BankTransaction.objects.filter(status__in=['unmatched', 'amount_mismatch']).count()
+
+
 BADGES = {'orders': _pending_orders, 'refunds': _refund_pending, 'reviews': _pending_reviews,
-          'low_stock': _low_stock, 'contacts': _new_contacts}
+          'low_stock': _low_stock, 'contacts': _new_contacts, 'bank_tx': _bank_tx_need_action}
 
 
 @dataclass
@@ -98,14 +107,16 @@ MENU = [
     ]),
     ('Bán hàng', [
         I('Đơn hàng', icon='shopping-bag', badge='orders', children=[
+            I('Duyệt đơn', 'order_approval', 'clipboard-check', badge='orders'),
             I('Tất cả đơn hàng', 'order_list'),
-            I('Chờ xác nhận', 'order_list', query={'status': 'pending'}, badge='orders'),
             I('Đang xử lý & đang giao', 'order_list', query={'status': 'processing'}),
             I('Đã giao', 'order_list', query={'status': 'delivered'}),
+            I('Giao không thành công / Hoàn hàng', 'order_list', query={'status': 'failed_group'}),
             I('Đã hủy', 'order_list', query={'status': 'cancelled'}),
         ]),
         I('Thanh toán', icon='credit-card', badge='refunds', children=[
             I('Danh sách giao dịch', 'payment_list'),
+            I('Giao dịch chuyển khoản', 'bank_transactions', badge='bank_tx'),
             I('Chờ hoàn tiền', 'payment_refunds', badge='refunds'),
         ]),
         I('Khách hàng', icon='users', children=[
@@ -113,9 +124,8 @@ MENU = [
             I('Khách hàng bị khóa', 'customer_list', query={'state': 'locked'}),
         ]),
         I('Đánh giá', icon='star', badge='reviews', children=[
-            I('Chờ duyệt', 'review_list', query={'status': 'pending'}, badge='reviews'),
-            I('Đã duyệt', 'review_list', query={'status': 'approved'}),
-            I('Đã ẩn', 'review_list', query={'status': 'hidden'}),
+            I('Duyệt đánh giá', 'review_moderation', 'clipboard-check', badge='reviews'),
+            I('Tất cả đánh giá', 'review_list'),
         ]),
         I('Khuyến mãi', icon='ticket-percent', children=[
             I('Mã giảm giá', 'coupon_list'),

@@ -11,4 +11,5 @@ urlpatterns = [
     path('tai-khoan/don-hang/<str:code>/', views.order_detail, name='detail'),
     path('tai-khoan/don-hang/<str:code>/huy/', views.order_cancel, name='cancel'),
     path('tai-khoan/don-hang/<str:code>/mua-lai/', views.order_reorder, name='reorder'),
+    path('don-hang/<str:code>/trang-thai/', views.order_status_api, name='status_api'),
 ]

@@ -172,6 +172,11 @@ class Product(models.Model):
     sold_count = models.PositiveIntegerField('Đã bán', default=0, editable=False)
     rating_avg = models.DecimalField('Điểm đánh giá', max_digits=3, decimal_places=2, default=0, editable=False)
     rating_count = models.PositiveIntegerField('Số đánh giá', default=0, editable=False)
+    rating_1 = models.PositiveIntegerField('Số lượt 1 sao', default=0, editable=False)
+    rating_2 = models.PositiveIntegerField('Số lượt 2 sao', default=0, editable=False)
+    rating_3 = models.PositiveIntegerField('Số lượt 3 sao', default=0, editable=False)
+    rating_4 = models.PositiveIntegerField('Số lượt 4 sao', default=0, editable=False)
+    rating_5 = models.PositiveIntegerField('Số lượt 5 sao', default=0, editable=False)
     view_count = models.PositiveIntegerField('Lượt xem', default=0, editable=False)
     search_text = models.TextField('Chuỗi tìm kiếm không dấu', blank=True, editable=False)
     compatible_models = models.ManyToManyField(IPhoneModel, through='Compatibility', related_name='products', blank=True)
@@ -212,7 +217,11 @@ class Product(models.Model):
             self.specifications = []
         if not isinstance(self.highlights, list):
             self.highlights = []
-        self.search_text = strip_accents(f'{self.name} {self.sku} {self.part_code} {self.short_description}').lower()
+        from .search import build_search_text  # tên, SKU, danh mục, lựa chọn, màu, dòng máy... (xem products/search.py)
+
+        self.search_text = build_search_text(self)
+        if kwargs.get('update_fields') is not None:
+            kwargs['update_fields'] = set(kwargs['update_fields']) | {'search_text'}
         super().save(*args, **kwargs)
 
     def get_absolute_url(self):

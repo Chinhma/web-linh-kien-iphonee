@@ -1,30 +1,70 @@
 {% extends 'base_admin.html' %}
+{% load static %}
 {% block page_actions %}<a href="{% url 'dashboard:banner_add' %}" class="btn-primary"><i data-lucide="plus" class="h-4 w-4"></i>Thêm banner</a>{% endblock %}
 {% block content %}
-<p class="mb-4 text-sm text-muted">{{ total }} banner · Kéo thả thẻ để đổi thứ tự hiển thị trên trang chủ · Ảnh khuyến nghị 1600×600.</p>
-<div class="grid gap-4 md:grid-cols-2 2xl:grid-cols-3" data-sortable-url="{% url 'dashboard:reorder' 'banner' %}">
-  {% for row in rows %}{% with b=row.obj %}
-    <article class="card cursor-grab overflow-hidden {% if not b.is_active %}opacity-70{% endif %}" data-sort-id="{{ b.pk }}">
-      <div class="relative aspect-[16/6] bg-slate-100">
-        {% if b.image %}<img src="{{ b.image.url }}" alt="" class="h-full w-full object-cover" draggable="false">{% else %}<div class="flex h-full items-center justify-center text-muted"><i data-lucide="image" class="h-8 w-8"></i></div>{% endif %}
-        <span class="absolute left-2 top-2 rounded-full bg-black/60 px-2 py-0.5 text-xs font-bold text-white">#<span data-sort-index>{{ forloop.counter }}</span></span>
-      </div>
-      <div class="flex items-start gap-3 p-4">
-        <div class="min-w-0 flex-1">
-          <h2 class="truncate font-semibold">{{ b.title }}</h2>
-          <p class="truncate text-sm text-muted">{{ b.subtitle|default:'—' }}</p>
-          {% if b.button_text %}<p class="mt-1 truncate text-xs text-primary">{{ b.button_text }} → {{ b.button_url }}</p>{% endif %}
-        </div>
-        {% include 'dashboard/components/switch.html' with url_model='banner-active' obj=b on=b.is_active %}
-      </div>
-      <div class="flex justify-end gap-1 border-t border-border px-3 py-2">
-        <a href="{% url 'dashboard:banner_edit' b.pk %}" class="btn-ghost btn-sm"><i data-lucide="pencil" class="h-4 w-4"></i>Sửa</a>
-        <form method="post" action="{% url 'dashboard:banner_delete' b.pk %}" data-confirm="Xóa banner “{{ b.title }}”?" data-confirm-ok="Xóa">{% csrf_token %}<button class="btn-ghost btn-sm text-danger"><i data-lucide="trash-2" class="h-4 w-4"></i>Xóa</button></form>
-      </div>
-    </article>
-  {% endwith %}{% empty %}
-    <div class="card md:col-span-2 2xl:col-span-3">{% include 'dashboard/components/empty_state.html' with icon='image' title='Chưa có banner' action_url='/quan-tri/banner/them/' action_text='Thêm banner' %}</div>
-  {% endfor %}
-</div>
-{% include 'dashboard/components/pagination.html' %}
+<p class="mb-4 text-sm text-muted">{{ total }} banner · Kéo biểu tượng <i data-lucide="grip-vertical" class="inline h-4 w-4"></i> để đổi thứ tự trên trang chủ, hoặc nhập số ở cột “Thứ tự” (số nhỏ hiện trước).</p>
+{% if rows %}
+  <div class="card overflow-x-auto">
+    <table class="data-table min-w-[820px] [&_td]:px-3 [&_th]:px-3" data-banner-table>
+      <thead>
+        <tr>
+          <th class="w-8"><span class="sr-only">Kéo thả</span></th>
+          <th class="w-28">Ảnh</th>
+          <th>Tiêu đề</th>
+          <th>Loại</th>
+          <th class="w-20">Thứ tự</th>
+          <th>Thời gian hiển thị</th>
+          <th>Trạng thái</th>
+          <th class="text-right">Thao tác</th>
+        </tr>
+      </thead>
+      <tbody data-sortable-url="{% url 'dashboard:reorder' 'banner' %}">
+        {% for row in rows %}{% with b=row.obj %}{% with st=b.state %}
+          <tr data-sort-id="{{ b.pk }}" data-start="{{ b.start_at|date:'U' }}" data-end="{{ b.end_at|date:'U' }}">
+            <td class="cursor-grab text-muted" title="Kéo để đổi thứ tự"><i data-lucide="grip-vertical" class="h-5 w-5"></i></td>
+            <td>
+              <div class="relative aspect-[8/3] w-24 overflow-hidden rounded-lg bg-slate-800">
+                {% if b.thumbnail_url %}<img src="{{ b.thumbnail_url }}" alt="" class="h-full w-full object-cover" draggable="false" loading="lazy">
+                {% else %}<span class="flex h-full items-center justify-center text-slate-400"><i data-lucide="image-off" class="h-6 w-6"></i></span>{% endif %}
+                {% if b.is_video %}<span class="absolute inset-0 flex items-center justify-center"><span class="flex h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white"><i data-lucide="play" class="h-3.5 w-3.5 fill-current"></i></span></span>{% endif %}
+              </div>
+            </td>
+            <td class="max-w-[220px]">
+              <a href="{% url 'dashboard:banner_edit' b.pk %}" class="block truncate font-semibold hover:text-primary">{{ b.title|default:'(Không có tiêu đề)' }}</a>
+              {% if b.subtitle %}<p class="truncate text-xs text-muted">{{ b.subtitle }}</p>{% endif %}
+              {% if b.button_text %}<p class="truncate text-xs text-primary">{{ b.button_text }} → {{ b.button_url|default:'(chưa có link)' }}</p>{% endif %}
+            </td>
+            <td>{% if b.is_video %}<span class="badge-primary"><i data-lucide="video" class="h-3.5 w-3.5"></i>Video</span>{% else %}<span class="badge-muted"><i data-lucide="image" class="h-3.5 w-3.5"></i>Ảnh</span>{% endif %}</td>
+            <td>
+              <input type="number" min="0" max="9999" value="{{ b.display_order }}" class="form-input w-16 px-2 py-1.5" aria-label="Thứ tự của {{ b }}"
+                     data-order-input data-url="{% url 'dashboard:banner_set_order' b.pk %}">
+            </td>
+            <td class="whitespace-nowrap text-xs">
+              {% if b.start_at or b.end_at %}
+                <div>Từ: {{ b.start_at|date:'d/m/Y H:i'|default:'ngay lập tức' }}</div>
+                <div>Đến: {{ b.end_at|date:'d/m/Y H:i'|default:'không giới hạn' }}</div>
+              {% else %}<span class="text-muted">Luôn hiển thị</span>{% endif %}
+            </td>
+            <td>
+              <div class="flex flex-col items-start gap-1.5">
+                {% include 'dashboard/components/switch.html' with url_model='banner-active' obj=b on=b.is_active %}
+                <span data-state-badge class="{% if st.0 == 'on' %}badge-success{% elif st.0 == 'off' %}badge-muted{% elif st.0 == 'scheduled' %}badge-warning{% else %}badge-danger{% endif %}">{{ st.1 }}</span>
+              </div>
+            </td>
+            <td>
+              <div class="flex justify-end gap-1">
+                <a href="{% url 'dashboard:banner_edit' b.pk %}" class="icon-btn" title="Sửa" aria-label="Sửa banner {{ b }}"><i data-lucide="pencil" class="h-4 w-4"></i></a>
+                <form method="post" action="{% url 'dashboard:banner_delete' b.pk %}" data-confirm="Xóa banner “{{ b }}”? Ảnh/video của banner cũng bị xóa khỏi máy chủ." data-confirm-title="Xóa banner" data-confirm-ok="Xóa">{% csrf_token %}<button class="icon-btn text-danger hover:text-danger" title="Xóa" aria-label="Xóa banner {{ b }}"><i data-lucide="trash-2" class="h-4 w-4"></i></button></form>
+              </div>
+            </td>
+          </tr>
+        {% endwith %}{% endwith %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include 'dashboard/components/pagination.html' %}
+{% else %}
+  <div class="card">{% include 'dashboard/components/empty_state.html' with icon='images' title='Chưa có banner nào, bấm “Thêm banner” để tạo' action_url='/quan-tri/banner/them/' action_text='Thêm banner' %}</div>
+{% endif %}
 {% endblock %}
+{% block scripts %}<script type="module" src="{% static 'js/dashboard/banner-list.js' %}"></script>{% endblock %}

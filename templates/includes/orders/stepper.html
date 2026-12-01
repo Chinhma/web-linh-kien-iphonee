@@ -1,0 +1,16 @@
+{# Thanh tiến trình đơn hàng (dùng chung trang khách & admin). progress = orders.views.build_progress(order) #}
+<ol class="flex items-start" data-stepper aria-label="Tiến trình đơn hàng">
+  {% for s in progress.steps %}
+    {% with fail=s.state|slice:':4' %}
+    <li class="relative flex min-w-0 flex-1 flex-col items-center px-0.5 text-center" {% if s.state == 'current' or s.state == 'fail_current' %}aria-current="step"{% endif %}>
+      {% if not forloop.first %}<span class="absolute right-1/2 top-4 h-1 w-full {% if s.state == 'todo' %}bg-border{% elif fail == 'fail' %}bg-red-300{% else %}bg-success{% endif %}"></span>{% endif %}
+      <span class="relative z-10 flex h-9 w-9 items-center justify-center rounded-full transition
+        {% if s.state == 'done' %}bg-success text-white{% elif s.state == 'current' %}bg-success text-white ring-4 ring-green-200{% elif s.state == 'fail_current' %}bg-danger text-white ring-4 ring-red-200{% elif s.state == 'fail' %}bg-danger text-white{% else %}border-2 border-border bg-white text-muted{% endif %}">
+        <i data-lucide="{{ s.icon }}" class="h-4 w-4"></i></span>
+      <span class="mt-2 text-[11px] font-semibold leading-tight sm:text-xs {% if s.state == 'todo' %}text-muted{% elif fail == 'fail' %}text-danger{% elif s.state == 'current' %}text-success{% endif %}">{{ s.label }}</span>
+      {% if s.sub %}<span class="text-[10px] font-medium leading-tight {% if fail == 'fail' %}text-danger{% else %}text-success{% endif %}">{{ s.sub }}</span>{% endif %}
+      {% if s.time %}<span class="text-[10px] leading-tight text-muted" title="{{ s.time|dt }}">{{ s.time|date:"H:i" }}<span class="block sm:inline"> {{ s.time|date:"d/m" }}</span></span>{% endif %}
+    </li>
+    {% endwith %}
+  {% endfor %}
+</ol>

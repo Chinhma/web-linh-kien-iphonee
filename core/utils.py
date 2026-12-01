@@ -87,8 +87,29 @@ def to_int(value, default=None, minimum=None, maximum=None):
     return result
 
 
+def _strip_port(ip: str) -> str:
+    """'1.2.3.4:5678' -> '1.2.3.4'; '[2001:db8::1]:443' -> '2001:db8::1'; IPv6 trần giữ nguyên."""
+    ip = ip.strip().strip('"')
+    if ip.startswith('['):
+        return ip[1:ip.index(']')] if ']' in ip else ip[1:]
+    if ip.count(':') == 1:
+        return ip.split(':', 1)[0]
+    return ip
+
+
 def client_ip(request) -> str:
-    return request.META.get('REMOTE_ADDR', '0.0.0.0')
+    """IP thật của khách khi chạy sau Nginx (socket unix -> REMOTE_ADDR rỗng).
+
+    Ưu tiên X-Real-IP (Nginx đặt = $remote_addr, khách không giả được), rồi IP ĐẦU TIÊN trong X-Forwarded-For,
+    cuối cùng REMOTE_ADDR (runserver ở local). Bỏ phần :port nếu có.
+    """
+    meta = request.META
+    for raw in (meta.get('HTTP_X_REAL_IP', ''), meta.get('HTTP_X_FORWARDED_FOR', '').split(',')[0],
+                meta.get('REMOTE_ADDR', '')):
+        ip = _strip_port(raw) if raw else ''
+        if ip:
+            return ip
+    return '0.0.0.0'
 
 
 def short_name(full_name: str) -> str:

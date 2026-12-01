@@ -1,0 +1,7 @@
+<ol class="space-y-3 border-l-2 border-border pl-5 text-sm">
+  {% for h in order.status_history.all reversed %}
+    <li class="relative"><span class="absolute -left-[27px] top-1 h-3 w-3 rounded-full {% if h.to_status == 'cancelled' or h.to_status == 'delivery_failed' %}bg-danger{% elif h.to_status == 'returning' or h.to_status == 'returned' %}bg-violet-500{% else %}bg-primary{% endif %}"></span>
+      <span class="font-semibold">{{ h.customer_to_status_label }}</span> <span class="text-xs text-muted">· {{ h.created_at|dt }} · {{ h.customer_actor_label }}</span>
+      {% if h.note %}<p class="text-muted">{{ h.note }}</p>{% endif %}</li>
+  {% endfor %}
+</ol>

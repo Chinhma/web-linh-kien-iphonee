@@ -1,11 +1,33 @@
+# ---- Bí mật / dữ liệu thật: KHÔNG BAO GIỜ commit (repo public) ----
 .env
-db.backup-*.sqlite3
+.env.*
+!.env.example
+db.sqlite3
+db.sqlite3-*
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+db.backup-*
+media/
+media-backup-*.zip
+staticfiles/
+logs/
+
+# ---- Python / Node / IDE ----
 __pycache__/
 *.py[cod]
 .venv/
 venv/
 node_modules/
-logs/
-staticfiles/
-_archive/db.old.sqlite3
+.idea/
+.vscode/
+
+# ---- Tài liệu làm việc + nguồn nhập hàng trên máy (không cần cho server; có thể chứa key sandbox) ----
 _archive/
+/SPEC_*.md
+/PROMPT_*.md
+/HUONG_DAN_*.md
+/*.csv
+/data/
+/iparts-*/
+/Iparts pin iphone/

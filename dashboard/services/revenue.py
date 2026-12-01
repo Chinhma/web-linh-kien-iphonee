@@ -25,8 +25,9 @@ RANGE_LABELS = {
     'last_month': 'Tháng trước', 'this_year': 'Năm nay', 'custom': 'Tùy chọn',
 }
 STATUS_COLORS = {
-    'pending': '#F59E0B', 'confirmed': '#3B82F6', 'preparing': '#6366F1', 'shipping': '#1D4ED8',
-    'delivered': '#16A34A', 'cancelled': '#DC2626',
+    'awaiting_payment': '#CBD5E1', 'pending': '#F59E0B', 'confirmed': '#3B82F6', 'preparing': '#6366F1',
+    'shipping': '#1D4ED8', 'delivered': '#16A34A', 'delivery_failed': '#EF4444', 'returning': '#8B5CF6',
+    'returned': '#94A3B8', 'cancelled': '#991B1B',
 }
 
 
@@ -114,13 +115,23 @@ def summary(start: date, end: date) -> dict:
     low = products.filter(stock_quantity__gt=0, stock_quantity__lte=F('low_stock_threshold')).count()
     out = products.filter(stock_quantity=0).count()
     pending_recognition = Order.objects.filter(payment_status=Order.PaymentStatus.PAID).exclude(
-        status__in=[Order.Status.DELIVERED, Order.Status.CANCELLED]).aggregate(s=Sum('total'))['s'] or 0
+        status__in=[Order.Status.DELIVERED, Order.Status.CANCELLED, Order.Status.RETURNED]).aggregate(s=Sum('total'))['s'] or 0
+    # Giao hàng trong kỳ (theo đơn đặt trong kỳ): thành công / (thành công + thất bại + đang hoàn + đã hoàn)
+    S = Order.Status
+    ship = dict(orders.filter(status__in=[S.DELIVERED, S.DELIVERY_FAILED, S.RETURNING, S.RETURNED])
+                .values_list('status').annotate(c=Count('id')))
+    ship_total = sum(ship.values())
+    refund = Order.objects.filter(refund_status=Order.RefundStatus.PENDING_REFUND).aggregate(c=Count('id'), s=Sum('total'))
     return {
         'revenue': revenue, 'revenue_change': _change(revenue, prev_revenue),
         'today_revenue': today_rev, 'today_change': _change(today_rev, yesterday_rev),
         'month_revenue': month_rev, 'month_change': _change(month_rev, prev_month_rev),
         'orders': order_count, 'orders_change': _change(order_count, prev_order_count),
         'pending_orders': Order.objects.filter(status=Order.Status.PENDING).count(),
+        'shipping_orders': Order.objects.filter(status=Order.Status.SHIPPING).count(),
+        'delivery_success_rate': round(ship.get(S.DELIVERED, 0) * 100 / ship_total, 1) if ship_total else None,
+        'returned_orders': ship.get(S.RETURNING, 0) + ship.get(S.RETURNED, 0),
+        'refund_count': refund['c'] or 0, 'refund_sum': refund['s'] or 0,
         'active_products': products.count(),
         'customers': customers.count(), 'new_customers': new_customers,
         'new_customers_change': _change(new_customers, prev_new_customers),
@@ -284,8 +295,8 @@ def order_report(start: date, end: date) -> dict:
     by_status = {code: 0 for code, _ in Order.Status.choices}
     by_status.update(dict(orders.values_list('status').annotate(c=Count('id'))))
     by_method = dict(orders.values_list('payment_method').annotate(c=Count('id')))
-    reasons = list(orders.filter(status=Order.Status.CANCELLED).exclude(cancel_reason='')
-                   .values('cancel_reason').annotate(c=Count('id')).order_by('-c')[:8])
+    reasons = list(orders.filter(status=Order.Status.CANCELLED).exclude(cancel_note='')
+                   .values('cancel_note').annotate(c=Count('id')).order_by('-c')[:8])
     return {'total': total, 'by_status': by_status, 'by_method': by_method, 'reasons': reasons,
             'cancel_rate': round(by_status['cancelled'] * 100 / total, 1) if total else 0,
             'delivered': orders.filter(Q(status=Order.Status.DELIVERED)).count()}

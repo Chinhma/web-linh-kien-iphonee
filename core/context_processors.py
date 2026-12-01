@@ -17,7 +17,8 @@ def store(request):
 
         cart_count = CartItem.objects.filter(cart__user=user).count()
         wishlist_count = WishlistItem.objects.filter(user=user).count()
-    nav_categories = Category.objects.filter(is_active=True, parent__isnull=True).order_by('display_order', 'name')
+    nav_categories = (Category.objects.filter(is_active=True, parent__isnull=True).order_by('display_order', 'name')
+                      .prefetch_related('children'))
     from django.contrib.messages import get_messages
 
     django_messages = [{'message': str(m), 'level': (m.tags.split() or ['info'])[-1]} for m in get_messages(request)]

@@ -15,35 +15,41 @@ from accounts.models import CustomerProfile
 from core.permissions import staff_required
 from core.utils import to_int
 from orders.models import Order
-from orders.services import OrderError, available_transitions, change_order_status, expire_unpaid_orders, mark_refunded
+from orders.services import (AUTO_NEXT, FAILED_REASONS, REJECT_REASONS, OrderError, change_order_status,
+                             expire_unpaid_orders, mark_refunded, maybe_advance_due_orders)
 from payments.models import Payment
 from promotions.models import Coupon
 from reviews.models import Review
-from reviews.services import delete_review, set_review_status
 
 from ..forms import CustomerNoteForm
 from .common import csv_response, table
 
 User = get_user_model()
 ORDER_TABS = [('', 'Tất cả')] + list(Order.Status.choices)
+ORDER_GROUPS = {'processing': ['confirmed', 'preparing', 'shipping'],
+                'failed_group': ['delivery_failed', 'returning', 'returned']}
 
 
 # ------------------------------------------------------------------ Đơn hàng
 @staff_required
 def order_list(request):
-    expire_unpaid_orders()
-    qs = Order.objects.select_related('user').annotate(items_count=Sum('items__quantity'))
     g = request.GET
-    counts = dict(Order.objects.values_list('status').annotate(c=Count('id')))
-    counts[''] = sum(counts.values())
-    if g.get('status') == 'processing':
-        qs = qs.filter(status__in=['confirmed', 'preparing', 'shipping'])
+    if list(g.items()) == [('status', 'pending')]:  # link cũ "Chờ xác nhận" -> trang Duyệt đơn
+        return redirect('dashboard:order_approval')
+    expire_unpaid_orders()
+    maybe_advance_due_orders()
+    from .approval import status_counts
+
+    qs = Order.objects.select_related('user').annotate(items_count=Sum('items__quantity'))
+    counts = status_counts()
+    if g.get('status') in ORDER_GROUPS:
+        qs = qs.filter(status__in=ORDER_GROUPS[g['status']])
     elif g.get('status'):
         qs = qs.filter(status=g['status'])
     if g.get('payment_method'):
         qs = qs.filter(payment_method=g['payment_method'])
-    if g.get('payment_status'):
-        qs = qs.filter(payment_status=g['payment_status'])
+    if Order.payment_badge_q(g.get('payment_status', '')) is not None:
+        qs = qs.filter(Order.payment_badge_q(g['payment_status']))
     if g.get('from'):
         qs = qs.filter(created_at__date__gte=g['from'])
     if g.get('to'):
@@ -52,27 +58,35 @@ def order_list(request):
         return _orders_csv(qs.order_by('-created_at'))
     ctx = table(request, qs, ('code', 'recipient_name', 'recipient_phone', 'user__email'),
                 {'code': 'code', 'date': 'created_at', 'total': 'total'}, '-date')
-    titles = {'pending': 'Đơn chờ xác nhận', 'processing': 'Đơn đang xử lý & đang giao', 'delivered': 'Đơn đã giao', 'cancelled': 'Đơn đã hủy'}
+    titles = {'pending': 'Đơn chờ duyệt', 'processing': 'Đơn đang xử lý & đang giao', 'delivered': 'Đơn đã giao',
+              'cancelled': 'Đơn đã hủy', 'failed_group': 'Giao không thành công / Hoàn hàng'}
     return render(request, 'dashboard/orders.html', {
-        **ctx, 'page_title': titles.get(g.get('status'), 'Đơn hàng'),
-        'page_description': 'Xử lý đơn theo đúng quy trình: Chờ xác nhận → Xác nhận → Chuẩn bị → Đang giao → Đã giao.', 'tabs': [(k, v, counts.get(k, 0)) for k, v in ORDER_TABS],
-        'payment_methods': Order.PaymentMethod.choices, 'payment_statuses': Order.PaymentStatus.choices})
+        **ctx, 'page_title': titles.get(g.get('status'), 'Tất cả đơn hàng'),
+        'page_description': 'Quy trình: Chờ duyệt → Đã xác nhận → Chuẩn bị hàng → Đang giao → Giao thành công',
+        'tabs': [(k, v, counts.get(k, 0)) for k, v in ORDER_TABS], 'current_status': g.get('status', ''),
+        'pending_count': counts['pending'],
+        'payment_methods': Order.PaymentMethod.choices,
+        'payment_statuses': [(k, Order.PAYMENT_BADGES[k][0]) for k in Order.PAYMENT_FILTERS]})
 
 
 @staff_required
 def order_detail(request, code):
+    maybe_advance_due_orders()
     order = get_object_or_404(Order.objects.select_related('user').prefetch_related(
         'items', 'payments', 'status_history__changed_by'), code=code)
-    steps = [('pending', 'Đặt hàng', order.created_at), ('confirmed', 'Xác nhận', order.confirmed_at),
-             ('preparing', 'Chuẩn bị', None), ('shipping', 'Đang giao', order.shipped_at), ('delivered', 'Đã giao', order.delivered_at)]
-    reached = {h.to_status: h.created_at for h in order.status_history.all()}
-    flow = ['pending', 'confirmed', 'preparing', 'shipping', 'delivered']
-    current = flow.index(order.status) if order.status in flow else -1
-    progress = [{'label': label, 'time': reached.get(code) or ts, 'done': i <= current} for i, (code, label, ts) in enumerate(steps)]
+    from orders.views import build_progress
+
+    next_step = AUTO_NEXT.get(order.status) if order.status in ('confirmed', 'preparing') else None
     return render(request, 'dashboard/order_detail.html', {
-        'page_title': f'Đơn hàng {order.code}', 'extra_crumb': order.code, 'order': order, 'progress': progress,
-        'actions': available_transitions(order, request.user),
-        'reason_required': {'cancelled'} if order.status in ('preparing', 'shipping') else set(),
+        'page_title': f'Đơn hàng {order.code}', 'extra_crumb': order.code, 'order': order,
+        'progress': build_progress(order), 'history': order.status_history.all(),
+        'next_step': next_step, 'next_step_label': Order.Status(next_step).label if next_step else '',
+        'reject_reasons': REJECT_REASONS + ['Khác'], 'failed_reasons': FAILED_REASONS + ['Khác'],
+        'order_paid': order.payment_status == Order.PaymentStatus.PAID,
+        # Chuyển khoản: tiền thiếu / tiền về sau khi hủy / chuyển 2 lần -> cảnh báo; có nhận tiền -> cho đánh dấu hoàn tiền
+        'bank_alerts': order.bank_transactions.exclude(status='matched') if order.is_bank_transfer else [],
+        'bank_received': order.is_bank_transfer and (order.payment_status in ('paid', 'refund_pending')
+                                                     or order.bank_transactions.exists()),
     })
 
 
@@ -110,18 +124,7 @@ def order_bulk(request):
     orders = Order.objects.filter(code__in=codes).select_related('user')
     if request.POST.get('action') == 'export':
         return _orders_csv(orders.order_by('-created_at'))
-    ok, skipped = 0, 0
-    for order in orders:
-        try:
-            change_order_status(order, Order.Status.CONFIRMED, request.user, 'Xác nhận hàng loạt')
-            ok += 1
-        except OrderError:
-            skipped += 1
-    if ok:
-        messages.success(request, f'Đã xác nhận {ok} đơn hàng.')
-    if skipped:
-        messages.warning(request, f'Bỏ qua {skipped} đơn không hợp lệ (không ở trạng thái chờ xác nhận hoặc chưa thanh toán online).')
-    return redirect(request.POST.get('next') or 'dashboard:order_list')
+    return redirect(request.POST.get('next') or 'dashboard:order_list')  # duyệt / từ chối hàng loạt: trang Duyệt đơn
 
 
 def _orders_csv(qs):
@@ -269,48 +272,7 @@ def customer_send_reset(request, pk):
     return redirect('dashboard:customer_detail', pk=pk)
 
 
-# ------------------------------------------------------------------ Đánh giá
-@staff_required
-def review_list(request):
-    qs = Review.objects.select_related('product', 'user', 'order_item__order')
-    status = request.GET.get('status', 'pending')
-    counts = dict(Review.objects.values_list('status').annotate(c=Count('id')))
-    if status in Review.Status.values:
-        qs = qs.filter(status=status)
-    if request.GET.get('rating'):
-        qs = qs.filter(rating=to_int(request.GET['rating']))
-    if request.GET.get('product'):
-        qs = qs.filter(product_id=to_int(request.GET['product']))
-    ctx = table(request, qs, ('content', 'product__name', 'user__email', 'user__full_name'),
-                {'date': 'created_at', 'rating': 'rating'}, '-date')
-    approved = Review.objects.filter(status='approved')
-    avg = approved.aggregate(a=Avg('rating'))['a']
-    titles = {'pending': 'Đánh giá chờ duyệt', 'approved': 'Đánh giá đã duyệt', 'hidden': 'Đánh giá đã ẩn'}
-    return render(request, 'dashboard/reviews.html', {
-        **ctx, 'menu': 'review', 'page_title': titles.get(status, 'Tất cả đánh giá'), 'status': status,
-        'page_description': 'Duyệt, ẩn, xóa hoặc trả lời đánh giá của khách đã mua hàng.',
-        'avg_rating': round(avg, 1) if avg else None,
-        'tabs': [('all', 'Tất cả', sum(counts.values()))] + [(k, v, counts.get(k, 0)) for k, v in Review.Status.choices]})
-
-
-@staff_required
-@require_POST
-def review_action(request):
-    ids = [to_int(i) for i in request.POST.getlist('ids') if to_int(i)]
-    action = request.POST.get('action')
-    if action == 'delete':
-        for review in Review.objects.filter(pk__in=ids):
-            delete_review(review)
-        messages.success(request, f'Đã xóa {len(ids)} đánh giá.')
-    elif action in ('approved', 'hidden', 'pending'):
-        count = set_review_status(ids, action)
-        messages.success(request, f'Đã cập nhật {count} đánh giá.')
-    elif action == 'reply' and len(ids) == 1:
-        Review.objects.filter(pk=ids[0]).update(admin_reply=request.POST.get('reply', '').strip()[:1000])
-        messages.success(request, 'Đã lưu phản hồi.')
-    else:
-        messages.error(request, 'Thao tác không hợp lệ.')
-    return redirect(request.POST.get('next') or 'dashboard:review_list')
+# Đánh giá: xem dashboard/views/reviews.py
 
 
 # ------------------------------------------------------------------ Mã giảm giá – chi tiết

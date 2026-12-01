@@ -65,77 +65,190 @@ function initHeader() {
   document.addEventListener('click', (e) => {
     if (!e.target.closest('[data-dropdown]')) document.querySelectorAll('[data-dropdown-menu]').forEach((m) => { m.hidden = true; });
   });
-  // Drawer mobile
+  // Drawer: menu trượt trái + bảng lọc trượt từ dưới. Nền mờ, bấm ra ngoài / ✕ / Esc để đóng, khoá cuộn trang.
+  let drawerOpener = null;
+  const closeDrawer = (drawer) => {
+    if (!drawer || drawer.hidden) return;
+    drawer.hidden = true;
+    document.body.classList.remove('overflow-hidden');
+    document.querySelectorAll(`[data-drawer-open="${drawer.id}"]`).forEach((b) => b.setAttribute('aria-expanded', 'false'));
+    drawerOpener?.focus({ preventScroll: true });
+  };
   document.querySelectorAll('[data-drawer-open]').forEach((btn) => btn.addEventListener('click', () => {
     const drawer = document.getElementById(btn.dataset.drawerOpen);
+    if (!drawer) return;
+    drawerOpener = btn;
     drawer.hidden = false;
     document.body.classList.add('overflow-hidden');
+    btn.setAttribute('aria-expanded', 'true');
+    drawer.querySelector('[data-drawer-close]')?.focus({ preventScroll: true });
   }));
   document.querySelectorAll('[data-drawer]').forEach((drawer) => drawer.addEventListener('click', (e) => {
-    if (e.target === drawer || e.target.closest('[data-drawer-close]')) {
-      drawer.hidden = true;
-      document.body.classList.remove('overflow-hidden');
-    }
+    if (e.target === drawer || e.target.closest('[data-drawer-close]')) closeDrawer(drawer);
   }));
-  document.querySelector('[data-mobile-search-toggle]')?.addEventListener('click', () => {
-    const bar = document.getElementById('mobile-search');
-    bar.hidden = !bar.hidden;
-    if (!bar.hidden) bar.querySelector('input')?.focus();
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') document.querySelectorAll('[data-drawer]:not([hidden])').forEach(closeDrawer);
   });
 }
 
+// ---------- Thanh dính đáy (mua hàng / thanh toán) ----------
+// Ghi chiều cao thật vào --bottom-bar-h: nút chat nổi né lên trên, cuối trang chừa đủ chỗ (không bị che).
+function initBottomBar() {
+  const bar = document.querySelector('[data-bottom-bar]');
+  if (!bar) return;
+  const update = () => {
+    const visible = bar.offsetParent !== null || getComputedStyle(bar).position === 'fixed';
+    document.documentElement.style.setProperty('--bottom-bar-h', `${visible ? bar.offsetHeight : 0}px`);
+  };
+  update();
+  if ('ResizeObserver' in window) new ResizeObserver(update).observe(bar);
+  window.addEventListener('resize', update, { passive: true });
+}
+
 // ---------- Tìm kiếm gợi ý ----------
+// Bỏ dấu từng ký tự (giữ nguyên độ dài chuỗi) để tìm vị trí cần in đậm trong tên có dấu.
+const plainChar = (ch) => ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().charAt(0) || ch;
+
+// Tên sản phẩm -> các node (text thường + <strong> cho phần khớp từ khóa). Chỉ dùng textContent, không innerHTML.
+function highlightNodes(name, words) {
+  const plain = Array.from(name).map(plainChar).join('');
+  const chars = Array.from(name);
+  const marked = new Array(chars.length).fill(false);
+  words.filter((w) => w && w.length >= 1).forEach((w) => {
+    let from = 0;
+    while (from < plain.length) {
+      const i = plain.indexOf(w, from);
+      if (i < 0) break;
+      const atWordStart = i === 0 || !/[a-z0-9]/.test(plain[i - 1]);
+      if (atWordStart) for (let k = i; k < i + w.length; k += 1) marked[k] = true;
+      from = i + 1;
+    }
+  });
+  const nodes = [];
+  let buf = '';
+  let bold = false;
+  const flush = () => {
+    if (!buf) return;
+    nodes.push(bold ? el('strong', 'font-bold text-text', buf) : document.createTextNode(buf));
+    buf = '';
+  };
+  chars.forEach((ch, i) => {
+    if (marked[i] !== bold) { flush(); bold = marked[i]; }
+    buf += ch;
+  });
+  flush();
+  return nodes;
+}
+
 function initSearchSuggest() {
   document.querySelectorAll('[data-search-suggest]').forEach((form) => {
     const input = form.querySelector('input[name="q"]');
     const box = form.querySelector('[data-suggest-box]');
-    let items = [];
+    let data = null;
+    let links = [];       // các mục chọn được bằng bàn phím (theo thứ tự hiển thị)
     let active = -1;
+    let controller = null;
+
+    const close = () => { box.hidden = true; active = -1; };
+    const setActive = (i) => {
+      active = i;
+      links.forEach((a, k) => a.classList.toggle('bg-slate-100', k === active));
+      if (links[active]) links[active].scrollIntoView({ block: 'nearest' });
+    };
+    const heading = (text) => el('div', 'px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-muted', text);
+
     const render = () => {
       box.replaceChildren();
-      if (!items.length) {
-        box.hidden = true;
+      links = [];
+      active = -1;
+      const hasAny = data && (data.products.length || data.categories.length || data.models.length || data.corrected_query);
+      if (!hasAny) {
+        if (data && input.value.trim().length >= 2) {
+          box.appendChild(el('div', 'px-3 py-3 text-sm text-muted', `Không có gợi ý cho "${input.value.trim()}". Nhấn Enter để tìm.`));
+          box.hidden = false;
+        } else close();
         return;
       }
-      items.forEach((p, i) => {
-        const a = el('a', `flex items-center gap-3 px-3 py-2 hover:bg-slate-50 ${i === active ? 'bg-slate-100' : ''}`);
-        a.href = p.url;
-        const img = el('img', 'h-10 w-10 rounded-lg object-cover bg-slate-100');
-        img.src = p.image;
-        img.alt = '';
-        const info = el('div', 'min-w-0 flex-1');
-        info.append(el('div', 'truncate text-sm font-medium', p.name), el('div', 'text-xs font-semibold text-primary', formatVnd(p.price)));
-        a.append(img, info);
+      if (data.corrected_query) {
+        const a = el('a', 'flex items-center gap-2 px-3 py-2 text-sm hover:bg-slate-50');
+        a.href = data.corrected_url;
+        a.append(el('span', 'text-muted', 'Có phải bạn tìm:'), el('strong', 'text-primary', data.corrected_query));
         box.appendChild(a);
-      });
-      const all = el('button', 'w-full border-t border-border px-3 py-2 text-left text-sm text-primary hover:bg-slate-50', `Xem tất cả kết quả cho "${input.value}"`);
+        links.push(a);
+      }
+      const chips = [...data.categories.map((c) => ({ ...c, icon: 'folder' })), ...data.models.map((m) => ({ ...m, icon: 'smartphone' }))];
+      if (chips.length) {
+        box.appendChild(heading('Danh mục & dòng máy'));
+        const wrap = el('div', 'flex flex-wrap gap-1.5 px-3 pb-2');
+        chips.forEach((c) => {
+          const a = el('a', 'chip text-xs');
+          a.href = c.url;
+          const icon = el('i', 'h-3.5 w-3.5');
+          icon.dataset.lucide = c.icon;
+          a.append(icon, document.createTextNode(c.name));
+          wrap.appendChild(a);
+          links.push(a);
+        });
+        box.appendChild(wrap);
+      }
+      if (data.products.length) {
+        box.appendChild(heading('Sản phẩm'));
+        data.products.forEach((p) => {
+          const a = el('a', 'flex items-center gap-3 px-3 py-2 hover:bg-slate-50');
+          a.href = p.url;
+          const img = el('img', 'h-10 w-10 rounded-lg object-cover bg-slate-100');
+          img.src = p.image;
+          img.alt = '';
+          img.loading = 'lazy';
+          const info = el('div', 'min-w-0 flex-1');
+          const name = el('div', 'truncate text-sm text-slate-600');
+          name.append(...highlightNodes(p.name, data.highlight || []));
+          info.append(name, el('div', 'text-xs font-semibold text-primary', formatVnd(p.price)));
+          a.append(img, info);
+          box.appendChild(a);
+          links.push(a);
+        });
+      }
+      const all = el('button', 'w-full border-t border-border px-3 py-2 text-left text-sm text-primary hover:bg-slate-50', `Xem tất cả kết quả cho "${input.value.trim()}"`);
       all.type = 'submit';
       box.appendChild(all);
       box.hidden = false;
+      refreshIcons();
     };
+
     const load = debounce(async () => {
       const q = input.value.trim();
+      if (controller) controller.abort();  // huỷ request cũ khi khách gõ tiếp
       if (q.length < 2) {
-        items = [];
+        data = null;
         render();
         return;
       }
+      controller = new AbortController();
       try {
-        const res = await apiFetch(`/api/search/suggest/?q=${encodeURIComponent(q)}`, { silent: true });
-        items = res.data.products;
-        active = -1;
+        const res = await fetch(`/api/search/suggest/?q=${encodeURIComponent(q)}`, {
+          headers: { 'X-Requested-With': 'XMLHttpRequest', Accept: 'application/json' },
+          credentials: 'same-origin',
+          signal: controller.signal,
+        });
+        const json = await res.json();
+        if (!res.ok || json.ok === false) return;
+        data = json.data;
         render();
-      } catch (e) { /* bỏ qua */ }
-    }, 300);
+      } catch (e) { /* bị huỷ hoặc lỗi mạng: bỏ qua */ }
+    }, 200);
+
     input.addEventListener('input', load);
+    input.addEventListener('focus', () => { if (data && box.childElementCount) box.hidden = false; });
     input.addEventListener('keydown', (e) => {
-      if (box.hidden || !items.length) return;
-      if (e.key === 'ArrowDown') { active = Math.min(active + 1, items.length - 1); render(); e.preventDefault(); }
-      if (e.key === 'ArrowUp') { active = Math.max(active - 1, -1); render(); e.preventDefault(); }
-      if (e.key === 'Enter' && active >= 0) { window.location.href = items[active].url; e.preventDefault(); }
-      if (e.key === 'Escape') box.hidden = true;
+      if (e.key === 'Escape') { close(); return; }
+      if (box.hidden || !links.length) return;
+      if (e.key === 'ArrowDown') { setActive(Math.min(active + 1, links.length - 1)); e.preventDefault(); }
+      if (e.key === 'ArrowUp') { setActive(Math.max(active - 1, -1)); e.preventDefault(); }
+      if (e.key === 'Enter' && active >= 0) { window.location.href = links[active].href; e.preventDefault(); }
+      // Enter khi chưa chọn mục nào -> form được gửi như bình thường
     });
-    document.addEventListener('click', (e) => { if (!form.contains(e.target)) box.hidden = true; });
+    document.addEventListener('click', (e) => { if (!form.contains(e.target)) close(); });
   });
 }
 
@@ -264,7 +377,7 @@ function initFormHelpers() {
     setLoading(form.querySelector('button[type="submit"]'), true);
   }));
   document.querySelectorAll('[data-accordion] [data-accordion-trigger]').forEach((btn) => btn.addEventListener('click', () => {
-    const panel = btn.nextElementSibling;
+    const panel = btn.closest('[data-accordion]').querySelector('[data-accordion-panel]') || btn.nextElementSibling;
     const isOpen = !panel.classList.toggle('hidden');
     btn.setAttribute('aria-expanded', String(isOpen));
     btn.querySelector('[data-accordion-icon]')?.classList.toggle('rotate-180', isOpen);
@@ -313,6 +426,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initAdminToolbar();
   initHeader();
   initSearchSuggest();
+  initBottomBar();
   initCartButtons();
   initWishlist();
   initNewsletter();

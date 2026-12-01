@@ -1,7 +1,10 @@
+from urllib.parse import urlencode
+
 from django.core.paginator import Paginator
 from django.db.models import Count, F, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
@@ -12,8 +15,9 @@ from reviews.models import Review
 
 from .models import Category, Compatibility, IPhoneModel, Product
 from .variants import resolve_selection
-from .selectors import (SORT_OPTIONS, compatibility_lookup, filter_products, iphone_models_grouped, on_sale_products,
-                        product_compatibility_for, public_products, search_filter, with_card_data)
+from .search import did_you_mean, smart_search
+from .selectors import (RELEVANCE_LABEL, SORT_OPTIONS, compatibility_lookup, filter_products, iphone_models_grouped,
+                        on_sale_products, product_compatibility_for, public_products, with_card_data)
 
 PER_PAGE = 12
 
@@ -34,14 +38,14 @@ def home(request):
     from chatbot.models import ChatbotSetting
 
     return render(request, 'store/home.html', {
-        'banners': Banner.objects.filter(is_active=True),
+        'banners': list(Banner.objects.visible()),  # bật + đang trong thời gian hiển thị
         'categories': categories,
         'iphone_groups': iphone_models_grouped(),
         'featured': base.filter(is_featured=True)[:8],
         'on_sale': on_sale[:8],
         'best_sellers': base.filter(sold_count__gt=0).order_by('-sold_count')[:8],
         'new_products': base.order_by('-created_at')[:8],
-        'reviews': Review.objects.filter(status='approved', rating__gte=4).select_related('user', 'product')[:6],
+        'reviews': Review.objects.filter(status='approved', rating__gte=4).exclude(content='').select_related('user', 'product')[:6],
         'faqs': FAQ.objects.filter(is_active=True)[:8],
         'chat_questions': ChatbotSetting.get_solo().suggested_questions[:3],
         'wishlist_ids': wishlist_ids(request),
@@ -49,15 +53,24 @@ def home(request):
 
 
 def _listing(request, template_ctx: dict, base_qs=None):
-    qs, applied, sort = filter_products(request.GET, base_qs)
+    qs, applied, sort, search = filter_products(request.GET, base_qs)
     page = Paginator(qs, PER_PAGE).get_page(request.GET.get('page'))
+    no_result_help = {}
+    if search and search.original and not page.paginator.count:  # 0 kết quả -> khối gợi ý
+        no_result_help = {
+            'suggest_queries': did_you_mean(search.original),
+            'main_categories': Category.objects.filter(is_active=True, parent__isnull=True),
+        }
     selected_categories = request.GET.getlist('category')
     context = {
         'page_obj': page,
         'products': page.object_list,
         'applied_filters': applied,
         'sort': sort,
-        'sort_options': SORT_OPTIONS,
+        'sort_options': {'relevance': RELEVANCE_LABEL, **SORT_OPTIONS} if search else SORT_OPTIONS,
+        'search': search,
+        'filter_count': sum(1 for key, _, _ in applied if key != 'q'),
+        **no_result_help,
         'filter_categories': Category.objects.filter(is_active=True, parent__isnull=True).prefetch_related('children'),
         'iphone_groups': iphone_models_grouped(),
         'quality_choices': Product.Quality.choices,
@@ -118,14 +131,12 @@ def product_detail(request, slug):
     verified = [c for c in all_comps if c.status == Compatibility.Status.VERIFIED]
     incompatible = [c for c in all_comps if c.status == Compatibility.Status.INCOMPATIBLE]
 
-    reviews = Review.objects.filter(product=product, status=Review.Status.APPROVED).select_related('user')
-    star_filter = request.GET.get('sao')
-    distribution = {i: 0 for i in range(5, 0, -1)}
-    for row in reviews.values('rating').annotate(c=Count('id')):
-        distribution[row['rating']] = row['c']
-    if star_filter in {'1', '2', '3', '4', '5'}:
-        reviews = reviews.filter(rating=int(star_filter))
-    review_page = Paginator(reviews, 5).get_page(request.GET.get('trang_dg'))
+    from reviews.views import SORTS, review_filter_counts, review_list_context
+
+    review_ctx = review_list_context(request, product) if product.rating_count else {}
+    rating_rows = [{'star': n, 'count': getattr(product, f'rating_{n}'),
+                    'pct': round(getattr(product, f'rating_{n}') * 100 / product.rating_count) if product.rating_count else 0}
+                   for n in range(5, 0, -1)]
 
     sel = resolve_selection(product, request.GET.get('loai'), request.GET.get('mau'))
 
@@ -153,9 +164,9 @@ def product_detail(request, slug):
         'verified_comps': verified,
         'incompatible_comps': incompatible,
         'iphone_groups': iphone_models_grouped(),
-        'reviews_page': review_page,
-        'distribution': distribution,
-        'star_filter': star_filter,
+        'review_ctx': review_ctx, 'rating_rows': rating_rows,
+        'review_counts': review_filter_counts(product) if product.rating_count else {},
+        'review_sorts': [(k, v[0]) for k, v in SORTS.items()],
         'review_item': can_review_product(request.user, product),
         'related': related,
         'bought_together': bought_together,
@@ -268,9 +279,35 @@ def api_categories(request):
 
 @require_GET
 def api_search_suggest(request):
+    """Gợi ý khi gõ: sản phẩm (tối đa 6), câu đã sửa, danh mục (tối đa 3), dòng iPhone (tối đa 2)."""
     q = (request.GET.get('q') or '').strip()[:100]
+    empty = {'products': [], 'corrected_query': None, 'categories': [], 'models': [], 'highlight': []}
     if len(q) < 2:
-        return api_ok({'products': []})
-    products = with_card_data(public_products().filter(search_filter(q)).distinct().order_by('-sold_count'))[:6]
-    return api_ok({'products': [{'name': p.name, 'url': p.get_absolute_url(), 'image': p.image_url,
-                                 'price': p.effective_price} for p in products]})
+        return api_ok(empty)
+    result = smart_search(q)
+    qs = result.queryset
+    products = list(with_card_data(qs.order_by('-s_match', 's_model', 's_cat', '-sold_count', 'name', 'id'))[:6])
+    # Danh mục có nhiều sản phẩm khớp nhất
+    cat_ids = list(Product.objects.filter(pk__in=qs.values('pk')).values('category_id')
+                   .annotate(n=Count('id')).order_by('-n').values_list('category_id', flat=True)[:3])
+    cats = {c.pk: c for c in Category.objects.filter(pk__in=cat_ids, is_active=True)}
+    query_string = urlencode({'q': q})
+    categories = [{'name': cats[i].name, 'url': f'{cats[i].get_absolute_url()}?{query_string}'} for i in cat_ids if i in cats]
+    models = []
+    if result.model is not None:
+        compat_url = reverse('products:compatibility')
+        sibling = (IPhoneModel.objects.filter(is_active=True, name__istartswith=result.model.name)
+                   .exclude(pk=result.model.pk).order_by('display_order', 'name').first())
+        models = [{'name': m.name, 'url': f'{compat_url}?{urlencode({"model": m.slug})}'}
+                  for m in (result.model, sibling) if m is not None]
+    return api_ok({
+        'products': [{'name': p.name, 'url': p.get_absolute_url(), 'image': p.image_url, 'price': p.effective_price}
+                     for p in products],
+        'corrected_query': result.display if result.corrected else None,
+        'corrected_url': f"{reverse('products:list')}?{urlencode({'q': result.display})}" if result.corrected else None,
+        'categories': categories,
+        'models': models,
+        'highlight': result.used.split(),
+    })
+
+

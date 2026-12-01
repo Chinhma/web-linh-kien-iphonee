@@ -9,6 +9,7 @@ class InventoryTransaction(models.Model):
         IMPORT = 'import', 'Nhập kho'
         EXPORT_ORDER = 'export_order', 'Xuất theo đơn'
         RETURN_CANCEL = 'return_cancel', 'Hoàn kho do hủy'
+        RETURN_SHIPMENT = 'return_shipment', 'Hoàn hàng'
         ADJUSTMENT = 'adjustment', 'Điều chỉnh kiểm kê'
         INITIAL = 'initial', 'Tồn đầu kỳ'
 

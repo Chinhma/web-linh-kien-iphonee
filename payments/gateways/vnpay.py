@@ -44,9 +44,35 @@ def verify_signature(params: dict, secret: str) -> bool:
     return bool(received) and hmac.compare_digest(sign(data, secret).lower(), received.lower())
 
 
+def build_payment_url(txn_ref: str, amount: int, order_info: str, ip: str, created, expire) -> str:
+    """Dựng URL thanh toán VNPay đã ký (dùng cho đơn thật và cho lệnh kiem_tra_thanh_toan)."""
+    params = {
+        'vnp_Version': '2.1.0',
+        'vnp_Command': 'pay',
+        'vnp_TmnCode': settings.VNPAY_TMN_CODE,
+        'vnp_Amount': int(amount) * 100,  # VNPay: số tiền × 100, số nguyên
+        'vnp_CurrCode': 'VND',
+        'vnp_TxnRef': txn_ref,
+        'vnp_OrderInfo': strip_accents(order_info),
+        'vnp_OrderType': 'other',
+        'vnp_Locale': 'vn',
+        'vnp_ReturnUrl': settings.VNPAY_RETURN_URL,
+        'vnp_IpAddr': ip,
+        'vnp_CreateDate': created.strftime('%Y%m%d%H%M%S'),
+        'vnp_ExpireDate': expire.strftime('%Y%m%d%H%M%S'),
+    }
+    query = build_query(params)
+    secure_hash = sign(params, settings.VNPAY_HASH_SECRET)
+    return f'{settings.VNPAY_PAYMENT_URL}?{query}&vnp_SecureHash={secure_hash}'
+
+
 class VNPayGateway(PaymentGateway):
     code = 'vnpay'
     name = 'VNPay'
+    min_amount = 5_000  # Sandbox VNPay báo "số tiền không hợp lệ" nếu dưới ~5.000đ
+
+    def limit_message(self) -> str:
+        return 'VNPay chỉ nhận đơn từ 5.000đ, vui lòng chọn COD.'
 
     def is_configured(self) -> bool:
         return bool(settings.VNPAY_TMN_CODE and settings.VNPAY_HASH_SECRET)
@@ -54,24 +80,8 @@ class VNPayGateway(PaymentGateway):
     def create_payment(self, payment, request) -> str:
         now = timezone.localtime()
         expire = timezone.localtime(payment.order.payment_expires_at) if payment.order.payment_expires_at else now + timedelta(minutes=15)
-        params = {
-            'vnp_Version': '2.1.0',
-            'vnp_Command': 'pay',
-            'vnp_TmnCode': settings.VNPAY_TMN_CODE,
-            'vnp_Amount': payment.amount * 100,
-            'vnp_CurrCode': 'VND',
-            'vnp_TxnRef': payment.transaction_ref,
-            'vnp_OrderInfo': strip_accents(f'Thanh toan don hang {payment.order.code}'),
-            'vnp_OrderType': 'other',
-            'vnp_Locale': 'vn',
-            'vnp_ReturnUrl': settings.VNPAY_RETURN_URL,
-            'vnp_IpAddr': client_ip(request),
-            'vnp_CreateDate': now.strftime('%Y%m%d%H%M%S'),
-            'vnp_ExpireDate': expire.strftime('%Y%m%d%H%M%S'),
-        }
-        query = build_query(params)
-        secure_hash = sign(params, settings.VNPAY_HASH_SECRET)
-        return f'{settings.VNPAY_PAYMENT_URL}?{query}&vnp_SecureHash={secure_hash}'
+        return build_payment_url(payment.transaction_ref, payment.amount, f'Thanh toan don hang {payment.order.code}',
+                                 client_ip(request), now, expire)
 
     def verify_return(self, params: dict) -> GatewayResult:
         params = {k: v for k, v in params.items()}

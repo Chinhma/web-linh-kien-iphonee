@@ -354,7 +354,18 @@ def store_settings(request):
         'menu': 'settings', 'page_title': 'Cài đặt cửa hàng', 'form': form, 'tab': tab if tab in SETTING_TABS else 'info',
         'tabs': SETTING_TABS, 'checks': _integration_checks(), 'python_version': platform.python_version(),
         'django_version': django.get_version(), 'debug': settings.DEBUG,
-        'gateways': {code: gw.is_configured() for code, gw in GATEWAYS.items()}})
+        'gateways': {code: gw.is_configured() for code, gw in GATEWAYS.items()}, **_bank_settings_context(request)})
+
+
+def _bank_settings_context(request):
+    """Thông tin chuyển khoản cho trang Cài đặt – KHÔNG đưa giá trị API key ra giao diện."""
+    from django.urls import reverse
+
+    from payments.bank_transfer import bank_config
+
+    return {'bank': bank_config(), 'bank_enabled_env': settings.BANK_TRANSFER_ENABLED,
+            'sepay_key_set': bool(settings.SEPAY_WEBHOOK_API_KEY), 'payment_prefix': settings.PAYMENT_CODE_PREFIX,
+            'webhook_url': request.build_absolute_uri(reverse('payments:sepay_webhook'))}
 
 
 SETTING_TABS = {'info': 'Thông tin cửa hàng', 'shipping': 'Vận chuyển & thanh toán', 'contact': 'Liên hệ & mạng xã hội',
@@ -362,7 +373,7 @@ SETTING_TABS = {'info': 'Thông tin cửa hàng', 'shipping': 'Vận chuyển & 
 SETTING_TAB_FIELDS = {
     'info': ['store_name', 'logo', 'about_short', 'address', 'working_hours', 'announcement_text', 'show_sample_data_notice'],
     'shipping': ['shipping_fee_standard', 'shipping_fee_express', 'free_shipping_threshold', 'enable_cod', 'enable_vnpay',
-                 'enable_momo', '__all__'],
+                 'enable_momo', 'enable_bank_transfer', 'bank_bin_code', 'bank_account_no', 'bank_account_name', '__all__'],
     'contact': ['hotline', 'email', 'zalo_url', 'messenger_url', 'telegram_url', 'facebook_url'],
 }
 
@@ -373,6 +384,9 @@ def _integration_checks():
         ('Gemini API', gemini_client.is_configured(), f'GEMINI_API_KEY (model: {settings.GEMINI_MODEL})', 'Chưa có: chatbot chạy chế độ cơ bản.'),
         ('VNPay Sandbox', GATEWAYS['vnpay'].is_configured(), 'VNPAY_TMN_CODE, VNPAY_HASH_SECRET', 'Chưa có: VNPay hiện “Đang bảo trì” ở checkout.'),
         ('MoMo Sandbox', GATEWAYS['momo'].is_configured(), 'MOMO_PARTNER_CODE, MOMO_ACCESS_KEY, MOMO_SECRET_KEY', 'Chưa có: MoMo hiện “Đang bảo trì”.'),
+        ('Chuyển khoản VietQR + SePay', GATEWAYS['bank_transfer'].is_configured(),
+         'BANK_TRANSFER_ENABLED, BANK_BIN_CODE, BANK_ACCOUNT_NO, BANK_ACCOUNT_NAME, SEPAY_WEBHOOK_API_KEY',
+         'Chưa có: chuyển khoản hiện “Đang bảo trì”.'),
         ('SMTP Email', settings.SMTP_CONFIGURED and 'smtp' in settings.EMAIL_BACKEND, 'EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, EMAIL_BACKEND',
          'Chưa có: email chỉ in ra console (không gửi thật).'),
     ]

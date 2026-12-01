@@ -1,6 +1,11 @@
+# Python 3.12+ (Django 6.0 yêu cầu >= 3.12). Cài được trên Linux (Ubuntu 24.04) và Windows.
 Django==6.0.4
-django-allauth==65.16.1
+django-allauth[socialaccount]==65.16.1   # đăng nhập Google (kéo theo PyJWT[crypto], requests)
+PyJWT==2.12.1
+cryptography==47.0.0
 python-dotenv==1.2.2
 Pillow==12.1.0
-google-genai==3.6.1
+google-genai==3.6.1                      # chatbot Gemini
 requests==2.32.5
+gunicorn==23.0.0                         # chỉ dùng trên server Linux (Windows bỏ qua cũng không sao)
+# Tùy chọn: nhận ảnh HEIC của iPhone trong đánh giá -> pip install pillow-heif

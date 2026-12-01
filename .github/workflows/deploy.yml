@@ -1,0 +1,75 @@
+# Test rồi deploy iParts Store lên Azure VM mỗi lần push lên main (hoặc bấm "Run workflow" trên tab Actions).
+#
+# Cần tạo secrets trên GitHub: Settings > Secrets and variables > Actions > New repository secret
+#   VM_HOST     IP public (hoặc tên miền) của VM
+#   VM_USER     iparts
+#   VM_SSH_KEY  private key SSH (nội dung file id_ed25519 / .pem) của user iparts
+#   VM_PORT     (tùy chọn) cổng SSH, mặc định 22
+# Chưa có secrets -> job deploy chỉ in nhắc nhở và bỏ qua (không báo lỗi). Test fail -> KHÔNG deploy.
+name: Test & Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      # Giá trị giả cho CI – không phải secret thật
+      SECRET_KEY: ci-only-not-a-real-secret
+      DEBUG: "True"
+      SQLITE_PATH: ${{ github.workspace }}/ci-db.sqlite3
+      MEDIA_ROOT: ${{ github.workspace }}/ci-media
+      LOG_TO_FILE: "False"
+      GEMINI_API_KEY: ""
+      EMAIL_BACKEND: django.core.mail.backends.locmem.EmailBackend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Cài thư viện
+        run: pip install -r requirements.txt
+      - name: Kiểm tra cấu hình Django
+        run: python manage.py check
+      - name: Kiểm tra thiếu migration
+        run: python manage.py makemigrations --check --dry-run
+      - name: Chạy test
+        run: python manage.py test --noinput
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Kiểm tra secrets
+        id: check
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+        run: |
+          if [ -n "$VM_HOST" ] && [ -n "$VM_USER" ] && [ -n "$VM_SSH_KEY" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Chưa cấu hình secrets VM_HOST / VM_USER / VM_SSH_KEY – bỏ qua bước deploy."
+          fi
+      - name: Deploy qua SSH
+        if: steps.check.outputs.ok == 'true'
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USER }}
+          key: ${{ secrets.VM_SSH_KEY }}
+          port: ${{ secrets.VM_PORT || 22 }}
+          command_timeout: 15m
+          script: bash /home/iparts/app/deploy/deploy.sh

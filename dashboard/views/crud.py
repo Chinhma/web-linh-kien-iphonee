@@ -94,7 +94,7 @@ CONFIGS = {
         filters=[ACTIVE_FILTER], delete_check=_iphone_delete_check),
     'banner': CrudConfig(
         key='banner', model=Banner, form_class=BannerForm, title='Banner trang chủ', singular='banner',
-        columns=[('Tiêu đề', 'title', 'title'), ('Nút', 'button_text', None), ('Thứ tự', 'display_order', 'display_order'),
+        columns=[('Tiêu đề', 'title', 'title'), ('Loại', lambda b: b.get_media_type_display(), None), ('Thứ tự', 'display_order', 'display_order'),
                  ('Hiển thị', _switch('banner-active'), None)],
         search_fields=('title',), sort_fields={'title': 'title', 'display_order': 'display_order'}, default_sort='display_order',
         sortable='banner', list_template='dashboard/banner_list.html'),

@@ -48,9 +48,10 @@ def _range(request):
 
 @staff_required
 def home(request):
-    from orders.services import expire_unpaid_orders
+    from orders.services import expire_unpaid_orders, maybe_advance_due_orders
 
     expire_unpaid_orders()
+    maybe_advance_due_orders()
     start, end, key, error = _range(request)
     if error:
         messages.error(request, error)
@@ -98,16 +99,26 @@ def stats_api(request, kind):
 
 @staff_required
 def notifications_api(request):
+    from orders.services import maybe_advance_due_orders
+
+    maybe_advance_due_orders()
     pending = Order.objects.filter(status='pending').order_by('-created_at')
+    failed = Order.objects.filter(status='delivery_failed').order_by('-status_changed_at')
+    refund = Order.objects.filter(status__in=['returned', 'cancelled'], refund_status='pending_refund').order_by('-status_changed_at')
     low = Product.objects.filter(status='active', stock_quantity__lte=F('low_stock_threshold')).order_by('stock_quantity')
     reviews = Review.objects.filter(status='pending')
-    items = [{'icon': 'shopping-bag', 'text': f'Đơn mới {o.code} – {o.recipient_name}', 'url': f'/quan-tri/don-hang/{o.code}/'}
+    items = [{'icon': 'clipboard-check', 'text': f'Đơn mới {o.code} cần duyệt – {o.recipient_name}', 'url': '/quan-tri/don-hang/duyet/'}
              for o in pending[:5]]
+    items += [{'icon': 'triangle-alert', 'text': f'Đơn {o.code} giao không thành công', 'url': f'/quan-tri/don-hang/{o.code}/'}
+              for o in failed[:5]]
+    items += [{'icon': 'wallet', 'text': f'Đơn {o.code} {"đã hoàn về shop" if o.status == "returned" else "đã hủy"} – cần hoàn tiền',
+               'url': f'/quan-tri/don-hang/{o.code}/'} for o in refund[:5]]
     items += [{'icon': 'package-x', 'text': f'{p.name[:40]} – còn {p.stock_quantity}', 'url': f'/quan-tri/kho-hang/?product={p.pk}'}
               for p in low[:5]]
     if reviews.exists():
-        items.append({'icon': 'star', 'text': f'{reviews.count()} đánh giá chờ duyệt', 'url': '/quan-tri/danh-gia/?status=pending'})
-    return JsonResponse({'ok': True, 'data': {'count': pending.count() + low.count() + reviews.count(), 'items': items}})
+        items.append({'icon': 'star', 'text': f'Có {reviews.count()} đánh giá mới cần duyệt', 'url': '/quan-tri/danh-gia/'})
+    count = pending.count() + failed.count() + refund.count() + low.count() + reviews.count()
+    return JsonResponse({'ok': True, 'data': {'count': count, 'items': items}})
 
 
 @staff_required

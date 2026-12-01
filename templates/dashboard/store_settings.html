@@ -58,8 +58,14 @@
     <div class="card p-6">
       <h2 class="mb-1 font-bold">Phương thức thanh toán</h2>
       <p class="mb-4 text-sm text-muted">Chỉ bật được phương thức đã cấu hình trong <code>.env</code>.</p>
+      {% if form.instance.enable_vnpay and not gateways.vnpay or form.instance.enable_momo and not gateways.momo %}
+        <p class="mb-4 flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800" role="alert" data-gateway-warning>
+          <i data-lucide="alert-triangle" class="mt-0.5 h-4 w-4 shrink-0"></i>
+          <span>{% if form.instance.enable_vnpay and not gateways.vnpay %}VNPay{% endif %}{% if form.instance.enable_vnpay and not gateways.vnpay and form.instance.enable_momo and not gateways.momo %}/{% endif %}{% if form.instance.enable_momo and not gateways.momo %}MoMo{% endif %} chưa cấu hình key trong .env – khách sẽ thấy “Đang bảo trì” ở trang thanh toán. Điền key rồi khởi động lại server (xem <code>python manage.py kiem_tra_thanh_toan</code>).</span>
+        </p>
+      {% endif %}
       <div class="divide-y divide-border">
-        {% for field in form %}{% if field.name == 'enable_cod' or field.name == 'enable_vnpay' or field.name == 'enable_momo' %}
+        {% for field in form %}{% if field.name == 'enable_cod' or field.name == 'enable_vnpay' or field.name == 'enable_momo' or field.name == 'enable_bank_transfer' %}
           <label class="flex items-center justify-between gap-3 py-3 {% if field.field.disabled %}opacity-60{% endif %}">
             <span><span class="font-medium">{{ field.label }}</span><span class="block text-xs text-muted">{{ field.help_text }}</span></span>
             <span class="relative inline-flex items-center">
@@ -70,6 +76,23 @@
           </label>
         {% endif %}{% endfor %}
       </div>
+    </div>
+    <div class="card p-6" id="chuyen-khoan">
+      <h2 class="mb-1 font-bold">Tài khoản nhận chuyển khoản (VietQR + SePay)</h2>
+      <p class="mb-4 text-sm text-muted">Để trống ô nào thì dùng giá trị trong <code>.env</code> (BANK_BIN_CODE, BANK_ACCOUNT_NO, BANK_ACCOUNT_NAME). API key webhook chỉ đặt trong <code>.env</code>.</p>
+      <div class="grid gap-4 md:grid-cols-3">
+        {% include 'includes/components/field.html' with field=form.bank_bin_code %}
+        {% include 'includes/components/field.html' with field=form.bank_account_no %}
+        {% include 'includes/components/field.html' with field=form.bank_account_name %}
+      </div>
+      <dl class="mt-4 grid gap-2 rounded-xl bg-slate-50 p-4 text-sm">
+        <div class="flex flex-wrap gap-x-2"><dt class="text-muted">Đang dùng:</dt><dd class="font-medium">{{ bank.bank_name|default:'—' }} · {{ bank.account_no|default:'(chưa có số tài khoản)' }} · {{ bank.account_name|default:'(chưa có tên)' }}</dd></div>
+        <div class="flex flex-wrap gap-x-2"><dt class="text-muted">BANK_TRANSFER_ENABLED (.env):</dt><dd>{% if bank_enabled_env %}<span class="badge-success">Bật</span>{% else %}<span class="badge-muted">Tắt</span>{% endif %}</dd></div>
+        <div class="flex flex-wrap gap-x-2"><dt class="text-muted">SEPAY_WEBHOOK_API_KEY (.env):</dt><dd>{% if sepay_key_set %}<span class="badge-success">Đã có</span>{% else %}<span class="badge-danger">Thiếu – webhook sẽ bị từ chối</span>{% endif %}</dd></div>
+        <div class="flex flex-wrap items-center gap-x-2"><dt class="text-muted">URL webhook khai trên SePay:</dt><dd class="break-all font-mono text-xs">{{ webhook_url }}</dd>
+          <button type="button" class="icon-btn h-8 w-8" data-copy="{{ webhook_url }}" aria-label="Sao chép URL webhook"><i data-lucide="copy" class="h-4 w-4"></i></button></div>
+        <div class="flex flex-wrap gap-x-2"><dt class="text-muted">Tiền tố mã thanh toán (khai bên SePay):</dt><dd class="font-mono">{{ payment_prefix }}</dd></div>
+      </dl>
     </div>
   </section>
 

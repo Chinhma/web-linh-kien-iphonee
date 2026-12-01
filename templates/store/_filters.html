@@ -7,9 +7,9 @@
     <legend class="mb-2 font-semibold">Loại linh kiện</legend>
     <div class="space-y-1.5">
       {% for cat in filter_categories %}
-        <label class="flex items-center gap-2"><input type="checkbox" name="category" value="{{ cat.slug }}" class="form-check" {% if cat.slug in selected_categories %}checked{% endif %}> {{ cat.name }}</label>
+        <label class="flex items-center gap-2 max-lg:min-h-[44px]"><input type="checkbox" name="category" value="{{ cat.slug }}" class="form-check" {% if cat.slug in selected_categories %}checked{% endif %}> {{ cat.name }}</label>
         {% for child in cat.children.all %}
-          <label class="ml-6 flex items-center gap-2 text-muted"><input type="checkbox" name="category" value="{{ child.slug }}" class="form-check" {% if child.slug in selected_categories %}checked{% endif %}> {{ child.name }}</label>
+          <label class="ml-6 flex items-center gap-2 text-muted max-lg:min-h-[44px]"><input type="checkbox" name="category" value="{{ child.slug }}" class="form-check" {% if child.slug in selected_categories %}checked{% endif %}> {{ child.name }}</label>
         {% endfor %}
       {% endfor %}
     </div>
@@ -28,24 +28,24 @@
     <legend class="mb-2 font-semibold">Chất lượng</legend>
     <div class="space-y-1.5">
       {% for value, label in quality_choices %}
-        <label class="flex items-center gap-2"><input type="checkbox" name="quality" value="{{ value }}" class="form-check" {% if value in selected_qualities %}checked{% endif %}> {{ label }}</label>
+        <label class="flex items-center gap-2 max-lg:min-h-[44px]"><input type="checkbox" name="quality" value="{{ value }}" class="form-check" {% if value in selected_qualities %}checked{% endif %}> {{ label }}</label>
       {% endfor %}
     </div>
   </fieldset>
   <fieldset>
     <legend class="mb-2 font-semibold">Khoảng giá (₫)</legend>
     <div class="flex items-center gap-2">
-      <input type="number" name="price_min" min="0" step="10000" value="{{ request.GET.price_min }}" placeholder="Từ" class="form-input" aria-label="Giá từ">
+      <input type="number" inputmode="numeric" name="price_min" min="0" step="10000" value="{{ request.GET.price_min }}" placeholder="Từ" class="form-input" aria-label="Giá từ">
       <span class="text-muted">–</span>
-      <input type="number" name="price_max" min="0" step="10000" value="{{ request.GET.price_max }}" placeholder="Đến" class="form-input" aria-label="Giá đến">
+      <input type="number" inputmode="numeric" name="price_max" min="0" step="10000" value="{{ request.GET.price_max }}" placeholder="Đến" class="form-input" aria-label="Giá đến">
     </div>
   </fieldset>
   <fieldset class="space-y-1.5">
-    <label class="flex items-center gap-2"><input type="checkbox" name="in_stock" value="1" class="form-check" {% if request.GET.in_stock == '1' %}checked{% endif %}> Chỉ hiện còn hàng</label>
-    {% if not fixed_on_sale %}<label class="flex items-center gap-2"><input type="checkbox" name="on_sale" value="1" class="form-check" {% if request.GET.on_sale == '1' %}checked{% endif %}> Đang giảm giá</label>{% endif %}
+    <label class="flex items-center gap-2 max-lg:min-h-[44px]"><input type="checkbox" name="in_stock" value="1" class="form-check" {% if request.GET.in_stock == '1' %}checked{% endif %}> Chỉ hiện còn hàng</label>
+    {% if not fixed_on_sale %}<label class="flex items-center gap-2 max-lg:min-h-[44px]"><input type="checkbox" name="on_sale" value="1" class="form-check" {% if request.GET.on_sale == '1' %}checked{% endif %}> Đang giảm giá</label>{% endif %}
   </fieldset>
-  <div class="flex gap-2">
+  <div class="flex gap-2 max-lg:sticky max-lg:bottom-0 max-lg:-mx-5 max-lg:border-t max-lg:border-border max-lg:bg-white max-lg:px-5 max-lg:py-3">
     <button type="submit" class="btn-primary flex-1">Áp dụng</button>
-    <a href="{{ request.path }}" class="btn-secondary">Xóa lọc</a>
+    <a href="{{ request.path }}" class="btn-secondary max-lg:order-first max-lg:flex-1">Xóa lọc</a>
   </div>
 </form>

@@ -1,0 +1,70 @@
+{# Modal viết / sửa đánh giá (dùng ở chi tiết đơn, "Đánh giá của tôi", trang sản phẩm). JS: static/js/store/review-modal.js #}
+<div id="review-modal" data-modal hidden class="fixed inset-0 z-[90] flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="review-title">
+  <form method="post" action="{% url 'reviews:create' %}" enctype="multipart/form-data" novalidate
+        class="relative flex max-h-[95vh] w-full max-w-lg flex-col rounded-t-2xl bg-white sm:rounded-modal" data-review-form
+        data-create-url="{% url 'reviews:create' %}">
+    {% csrf_token %}
+    <input type="hidden" name="order_item_id" data-review-input>
+    <input type="hidden" name="next" value="{{ request.path }}">
+    <div class="flex items-start gap-3 border-b border-border p-5 pr-14">
+      <div class="min-w-0">
+        <h2 id="review-title" class="text-lg font-bold" data-review-heading>Đánh giá sản phẩm</h2>
+        <p class="mt-0.5 text-sm font-medium" data-review-product></p>
+        <p class="text-xs text-primary" data-review-variant></p>
+      </div>
+      <button type="button" data-modal-close class="icon-btn absolute right-3 top-3" aria-label="Đóng"><i data-lucide="x"></i></button>
+    </div>
+
+    <div class="flex-1 space-y-5 overflow-y-auto p-5">
+      <p class="hidden rounded-lg bg-amber-50 p-3 text-sm text-amber-800" data-edit-note><i data-lucide="info" class="mr-1 inline h-4 w-4"></i>Đánh giá sẽ được duyệt lại sau khi chỉnh sửa. Mỗi đánh giá chỉ được sửa 1 lần.</p>
+
+      <fieldset>
+        <legend class="form-label">Chất lượng sản phẩm <span class="text-danger">*</span></legend>
+        <div class="mt-1 flex items-center gap-3">
+          <div class="flex gap-1" data-star-picker role="radiogroup" aria-label="Chọn số sao">
+            {% for n in '12345' %}
+              <label class="cursor-pointer p-0.5" data-star="{{ n }}">
+                <input type="radio" name="rating" value="{{ n }}" class="peer sr-only" aria-label="{{ n }} sao">
+                <svg class="h-9 w-9 text-slate-200 transition peer-focus-visible:ring-2 peer-focus-visible:ring-primary" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01z"/></svg>
+              </label>
+            {% endfor %}
+          </div>
+          <span class="text-sm font-semibold text-amber-600" data-star-text aria-live="polite"></span>
+        </div>
+        <p class="form-error" data-error="rating" hidden></p>
+      </fieldset>
+
+      <div>
+        <label for="review-content" class="form-label">Nhận xét <span class="font-normal text-muted">(không bắt buộc)</span></label>
+        <textarea id="review-content" name="content" rows="4" maxlength="1000" class="form-input mt-1" placeholder="Sản phẩm dùng thế nào? Lắp có vừa không, chất lượng ra sao…" data-review-content></textarea>
+        <div class="mt-1 flex justify-between text-xs"><p class="form-error" data-error="content" hidden></p><span class="ml-auto text-muted" data-char-count>0/1000</span></div>
+      </div>
+
+      <div>
+        <p class="form-label">Ảnh / video thực tế <span class="font-normal text-muted">(không bắt buộc)</span></p>
+        <div class="mt-1 rounded-xl border-2 border-dashed border-border p-3 transition [&.is-drag]:border-primary [&.is-drag]:bg-primary-light/30" data-dropzone>
+          <div class="flex flex-wrap gap-2">
+            <button type="button" class="btn-secondary btn-sm" data-pick="image"><i data-lucide="camera" class="h-4 w-4"></i>Thêm ảnh</button>
+            <button type="button" class="btn-secondary btn-sm" data-pick="video"><i data-lucide="video" class="h-4 w-4"></i>Thêm video</button>
+          </div>
+          <p class="mt-2 text-xs text-muted">Tối đa 5 ảnh (JPG, PNG, WEBP, ≤ 5 MB/ảnh) và 1 video (MP4, WEBM, MOV, ≤ 20 MB, ≤ 30 giây). Có thể kéo thả tệp vào đây.</p>
+          <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,.heic,.jpg,.jpeg,.png,.webp" multiple hidden data-file-input="image">
+          <input type="file" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" hidden data-file-input="video">
+          <ul class="mt-3 grid grid-cols-4 gap-2 empty:hidden sm:grid-cols-5" data-previews></ul>
+        </div>
+        <p class="form-error" data-error="media" hidden></p>
+      </div>
+
+      <div hidden data-progress-wrap>
+        <div class="h-2 overflow-hidden rounded-full bg-slate-100"><div class="h-full w-0 rounded-full bg-primary transition-[width]" data-progress></div></div>
+        <p class="mt-1 text-xs text-muted" data-progress-text>Đang tải lên…</p>
+      </div>
+      <p class="form-error" data-error="form" hidden></p>
+    </div>
+
+    <div class="flex justify-end gap-2 border-t border-border p-4">
+      <button type="button" data-modal-close class="btn-secondary">Hủy</button>
+      <button type="submit" class="btn-primary" data-review-submit>Gửi đánh giá</button>
+    </div>
+  </form>
+</div>

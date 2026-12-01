@@ -1,47 +1,87 @@
 {% extends 'base_admin.html' %}
+{% load static %}
 {% block page_header %}
 <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
   <div>
-    <h1 class="flex flex-wrap items-center gap-2 text-xl font-bold md:text-2xl">Đơn {{ order.code }} {% status_badge order.status order.get_status_display %} {% status_badge order.payment_status order.get_payment_status_display %}</h1>
+    <h1 class="flex flex-wrap items-center gap-2 text-xl font-bold md:text-2xl">Đơn {{ order.code }} {% status_badge order.status order.get_status_display %} {% with pb=order.payment_badge %}<span class="badge-{{ pb.2 }}">{{ pb.1 }}</span>{% endwith %}</h1>
     <p class="text-sm text-muted">Đặt lúc {{ order.created_at|dt }} · {{ order.get_payment_method_display }}</p>
   </div>
   <div class="flex flex-wrap gap-2">
-    {% for status, label in actions %}
+    {% if order.status == 'pending' %}
       <form method="post" action="{% url 'dashboard:order_change_status' order.code %}"
-            data-confirm="{{ label }} cho đơn {{ order.code }}?{% if status == 'cancelled' %} Hệ thống sẽ hoàn kho và hoàn lượt mã giảm giá.{% endif %}" data-confirm-title="{{ label }}"
-            data-confirm-ok="{{ label }}" data-confirm-danger="{% if status == 'cancelled' %}1{% else %}0{% endif %}"
-            data-confirm-note="{% if status == 'cancelled' %}required{% else %}1{% endif %}"
-            data-confirm-note-placeholder="{% if status == 'cancelled' %}Lý do hủy (bắt buộc){% else %}Ghi chú (không bắt buộc){% endif %}">
-        {% csrf_token %}<input type="hidden" name="status" value="{{ status }}">
-        <button type="submit" class="{% if status == 'cancelled' %}btn-danger{% else %}btn-primary{% endif %}">{{ label }}</button>
+            data-confirm="Duyệt đơn {{ order.code }}? Đơn sẽ chuyển sang Đã xác nhận và bắt đầu chuẩn bị hàng." data-confirm-title="Duyệt đơn"
+            data-confirm-ok="Duyệt" data-confirm-danger="0">
+        {% csrf_token %}<input type="hidden" name="status" value="confirmed">
+        <button type="submit" class="btn-success"><i data-lucide="check" class="h-4 w-4"></i>Duyệt</button>
       </form>
-    {% endfor %}
-    {% if order.payment_status == 'refund_pending' %}<a href="{% url 'dashboard:payment_refunds' %}" class="btn-secondary">Đánh dấu đã hoàn tiền</a>{% endif %}
+      <button type="button" class="btn-secondary border-danger text-danger hover:bg-red-50" data-modal-open="reject-modal"><i data-lucide="x" class="h-4 w-4"></i>Từ chối</button>
+    {% elif next_step %}
+      <form method="post" action="{% url 'dashboard:order_change_status' order.code %}"
+            data-confirm="Chuyển đơn {{ order.code }} sang &quot;{{ next_step_label }}&quot;?" data-confirm-title="Chuyển sang bước tiếp theo"
+            data-confirm-ok="Chuyển" data-confirm-danger="0">
+        {% csrf_token %}<input type="hidden" name="status" value="{{ next_step }}">
+        <button type="submit" class="btn-primary"><i data-lucide="arrow-right" class="h-4 w-4"></i>Chuyển sang bước tiếp theo</button>
+      </form>
+    {% elif order.status == 'shipping' %}
+      <button type="button" class="btn-secondary border-danger text-danger hover:bg-red-50" data-modal-open="failed-modal"><i data-lucide="triangle-alert" class="h-4 w-4"></i>Báo giao không thành công</button>
+    {% endif %}
+    {% if order.refund_status == 'pending_refund' and not order.is_bank_transfer %}
+      <form method="post" action="{% url 'dashboard:order_refunded' order.code %}"
+            data-confirm="Ghi nhận đã hoàn {{ order.total|vnd }} cho khách của đơn {{ order.code }}?" data-confirm-title="Đánh dấu đã hoàn tiền"
+            data-confirm-ok="Đã hoàn tiền" data-confirm-danger="0" data-confirm-note="1" data-confirm-note-placeholder="Ghi chú (vd mã giao dịch hoàn tiền)">
+        {% csrf_token %}<button type="submit" class="btn-secondary"><i data-lucide="undo-2" class="h-4 w-4"></i>Đánh dấu đã hoàn tiền</button>
+      </form>
+    {% endif %}
+    {% if order.is_bank_transfer %}
+      {% if order.status != 'cancelled' and order.payment_status != 'paid' and order.payment_status != 'refunded' %}
+        <form method="post" action="{% url 'dashboard:order_bank_confirm' order.code %}"
+              data-confirm="Xác nhận ĐÃ NHẬN {{ order.total|vnd }} chuyển khoản cho đơn {{ order.code }}? Chỉ bấm khi đã kiểm tra tiền về tài khoản." data-confirm-title="Xác nhận đã nhận tiền"
+              data-confirm-ok="Đã nhận tiền" data-confirm-note="1" data-confirm-note-placeholder="Ghi chú (vd mã giao dịch ngân hàng)">
+          {% csrf_token %}<button type="submit" class="btn-success"><i data-lucide="badge-check" class="h-4 w-4"></i>Xác nhận đã nhận tiền</button>
+        </form>
+      {% endif %}
+      {% if order.refund_status != 'refunded' and bank_received %}
+        <form method="post" action="{% url 'dashboard:order_bank_refund' order.code %}"
+              data-confirm="Ghi nhận đã chuyển trả tiền cho khách của đơn {{ order.code }}? (Việc chuyển tiền bạn tự làm trong app ngân hàng.)" data-confirm-title="Đánh dấu đã hoàn tiền"
+              data-confirm-ok="Đã hoàn tiền" data-confirm-note="required" data-confirm-note-placeholder="Ghi chú hoàn tiền (bắt buộc): số tiền, mã giao dịch chuyển trả...">
+          {% csrf_token %}<button type="submit" class="btn-secondary"><i data-lucide="undo-2" class="h-4 w-4"></i>Đánh dấu đã hoàn tiền</button>
+        </form>
+      {% endif %}
+    {% endif %}
     <a href="{% url 'dashboard:order_print' order.code %}" target="_blank" class="btn-ghost"><i data-lucide="printer" class="h-4 w-4"></i>In hóa đơn / phiếu giao</a>
   </div>
 </div>
 {% endblock %}
 {% block content %}
-{% if order.is_online_payment and order.status == 'pending' and order.payment_status != 'paid' %}
-  <div class="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Đơn thanh toán online chưa được thanh toán – chưa thể xác nhận đơn.</div>
+{% if order.status == 'pending' %}{% url 'dashboard:order_reject' order.code as reject_url %}{% include 'dashboard/_reason_modal.html' with modal_id='reject-modal' title='Từ chối đơn '|add:order.code action=reject_url reasons=reject_reasons submit_label='Từ chối đơn' paid=order_paid %}{% endif %}
+{% if order.status == 'shipping' %}{% url 'dashboard:order_delivery_failed' order.code as failed_url %}{% include 'dashboard/_reason_modal.html' with modal_id='failed-modal' title='Báo giao không thành công' action=failed_url reasons=failed_reasons submit_label='Xác nhận' hint='Đơn sẽ chuyển sang Giao không thành công, sau đó hoàn hàng về shop.' %}{% endif %}
+{% if order.status == 'awaiting_payment' %}
+  <div class="mb-4 rounded-xl bg-slate-100 p-3 text-sm text-slate-700">Đơn đang chờ khách thanh toán online – đơn sẽ tự vào trang <a href="{% url 'dashboard:order_approval' %}" class="link">Duyệt đơn</a> khi thanh toán thành công.{% if order.is_bank_transfer %} Nội dung CK của khách: <strong class="font-mono">{{ order.payment_code }}</strong>{% if order.payment_expires_at %} · hạn {{ order.payment_expires_at|dt }}{% endif %}.{% endif %}</div>
+{% endif %}
+{% for tx in bank_alerts %}
+  <div class="mb-4 flex items-start gap-2 rounded-xl {% if tx.status == 'amount_mismatch' %}bg-amber-50 text-amber-800{% else %}bg-red-50 text-red-800{% endif %} p-3 text-sm" role="alert">
+    <i data-lucide="alert-triangle" class="mt-0.5 h-4 w-4 shrink-0"></i>
+    <span><strong>{{ tx.get_status_display }}:</strong> nhận +{{ tx.amount_in|vnd }} (SePay #{{ tx.sepay_id }}, {{ tx.created_at|dt }}). {{ tx.note }} <a href="{% url 'dashboard:bank_transactions' %}?q={{ tx.sepay_id }}" class="link">Xem giao dịch</a></span>
+  </div>
+{% endfor %}
+{% if order.refund_status == 'refunded' %}
+  <div class="mb-4 rounded-xl bg-slate-100 p-3 text-sm">Đã hoàn tiền lúc {{ order.refunded_at|dt }}. {{ order.refund_note }}</div>
 {% endif %}
 
-{# Thanh tiến trình #}
-<section class="card mb-5 p-5">
+{% if order.refund_status == 'pending_refund' %}
+  <div class="mb-4 flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-800" role="alert"><i data-lucide="wallet" class="mt-0.5 h-4 w-4 shrink-0"></i>
+    <span><strong>Cần hoàn tiền {{ order.total|vnd }}</strong> cho khách (đơn đã thanh toán online nhưng {% if order.status == 'cancelled' %}đã bị hủy / từ chối{% else %}đã hoàn về shop{% endif %}).</span></div>
+{% endif %}
+<section class="card mb-5 space-y-4 p-5">
+  {% include 'includes/orders/stepper.html' %}
   {% if order.status == 'cancelled' %}
     <div class="flex items-start gap-3 rounded-xl bg-red-50 p-4 text-sm text-red-800"><i data-lucide="x-circle" class="h-5 w-5 shrink-0"></i>
-      <div><strong>Đơn đã hủy</strong> lúc {{ order.cancelled_at|dt }} bởi {{ order.get_cancelled_by_display|lower }}.{% if order.cancel_reason %}<br>Lý do: {{ order.cancel_reason }}{% endif %}</div></div>
-  {% else %}
-    <ol class="grid grid-cols-5">
-      {% for step in progress %}
-        <li class="relative flex flex-col items-center text-center">
-          {% if not forloop.first %}<span class="absolute right-1/2 top-4 h-1 w-full {% if step.done %}bg-primary{% else %}bg-border{% endif %}"></span>{% endif %}
-          <span class="relative z-10 flex h-9 w-9 items-center justify-center rounded-full {% if step.done %}bg-primary text-white{% else %}border-2 border-border bg-white text-muted{% endif %}"><i data-lucide="{% if step.done %}check{% else %}circle{% endif %}" class="h-4 w-4"></i></span>
-          <span class="mt-2 text-xs font-semibold {% if not step.done %}text-muted{% endif %}">{{ step.label }}</span>
-          {% if step.done and step.time %}<span class="text-[10px] text-muted">{{ step.time|dt }}</span>{% endif %}
-        </li>
-      {% endfor %}
-    </ol>
+      <div><strong>{% if order.cancel_reason == 'rejected_by_admin' %}Shop đã từ chối đơn{% else %}Đơn đã hủy{% endif %}</strong> lúc {{ order.cancelled_at|dt }}
+        {% if order.cancel_reason %}· {{ order.get_cancel_reason_display }}{% endif %}{% if order.cancel_note %}<br>Lý do: {{ order.cancel_note }}{% endif %}</div></div>
+  {% endif %}
+  {% if order.failed_reason %}
+    <div class="flex items-start gap-3 rounded-xl bg-red-50 p-4 text-sm text-red-800"><i data-lucide="triangle-alert" class="h-5 w-5 shrink-0"></i>
+      <div><strong>Giao không thành công:</strong> {{ order.failed_reason }}{% if order.returned_at %}<br>Đã hoàn về shop lúc {{ order.returned_at|dt }} – hàng đã được cộng lại vào kho.{% endif %}</div></div>
   {% endif %}
 </section>
 
@@ -91,10 +131,10 @@
     <section class="card p-5">
       <h2 class="mb-3 font-bold">Lịch sử trạng thái</h2>
       <ol class="space-y-3 border-l-2 border-border pl-5 text-sm">
-        {% for h in order.status_history.all %}
-          <li class="relative"><span class="absolute -left-[27px] top-1 h-3 w-3 rounded-full bg-primary"></span>
+        {% for h in history %}
+          <li class="relative"><span class="absolute -left-[27px] top-1 h-3 w-3 rounded-full {% if h.to_status == 'cancelled' or h.to_status == 'delivery_failed' %}bg-danger{% elif h.to_status == 'returning' or h.to_status == 'returned' %}bg-violet-500{% else %}bg-primary{% endif %}"></span>
             <span class="font-semibold">{{ h.to_status_label }}</span>
-            <div class="text-xs text-muted">{{ h.created_at|dt }} · {{ h.changed_by.display_name|default:'Hệ thống' }}</div>
+            <div class="text-xs text-muted">{{ h.created_at|dt }} · {{ h.actor_label }}</div>
             {% if h.note %}<p class="text-muted">{{ h.note }}</p>{% endif %}
           </li>
         {% endfor %}
@@ -114,3 +154,4 @@
   </aside>
 </div>
 {% endblock %}
+{% block scripts %}<script type="module" src="{% static 'js/dashboard/reason-modal.js' %}?v=1"></script>{% endblock %}

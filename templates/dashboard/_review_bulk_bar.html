@@ -1,0 +1,9 @@
+<div class="sticky bottom-3 z-30 mt-4 hidden flex-wrap items-center gap-2 rounded-xl bg-footer-bg px-4 py-3 text-sm text-white shadow-card-hover" data-bulk-actions>
+  <span>Đã chọn <strong data-selected-count>0</strong> đánh giá</span>
+  <span class="flex-1"></span>
+  <button type="button" class="rounded-lg bg-white/10 px-3 py-2 hover:bg-white/20" data-clear-selection>Bỏ chọn</button>
+  {% if can_reject %}<button type="button" class="rounded-lg bg-red-500 px-3 py-2 font-semibold hover:bg-red-600" data-bulk="reject">Từ chối đã chọn</button>{% endif %}
+  {% if can_hide %}<button type="button" class="rounded-lg bg-white/10 px-3 py-2 font-semibold hover:bg-white/20" data-bulk="hide">Ẩn đã chọn</button>{% endif %}
+  {% if can_unhide %}<button type="button" class="rounded-lg bg-white/10 px-3 py-2 font-semibold hover:bg-white/20" data-bulk="unhide">Hiện lại đã chọn</button>{% endif %}
+  {% if can_approve %}<button type="button" class="rounded-lg bg-green-600 px-3 py-2 font-semibold hover:bg-green-700" data-bulk="approve">Duyệt đã chọn</button>{% endif %}
+</div>

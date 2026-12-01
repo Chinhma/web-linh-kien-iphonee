@@ -1,0 +1,15 @@
+# Crontab của user iparts – cài bằng: crontab /home/iparts/app/deploy/crontab.txt  (server_setup.sh làm sẵn)
+# Giờ theo múi Asia/Ho_Chi_Minh của server. Django tự nạp /home/iparts/app/.env (python-dotenv trong settings).
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+
+# Mỗi 5 phút: hủy đơn quá hạn thanh toán (VNPay/MoMo, chuyển khoản) + đẩy trạng thái đơn đã duyệt
+*/5 * * * * cd /home/iparts/app && venv/bin/python manage.py expire_unpaid_orders >> /home/iparts/data/logs/cron.log 2>&1
+*/5 * * * * cd /home/iparts/app && venv/bin/python manage.py expire_bank_transfer_orders >> /home/iparts/data/logs/cron.log 2>&1
+*/5 * * * * cd /home/iparts/app && venv/bin/python manage.py advance_orders >> /home/iparts/data/logs/cron.log 2>&1
+
+# 3h sáng: sao lưu DB (giữ 14 bản)
+0 3 * * * bash /home/iparts/app/deploy/backup.sh daily >> /home/iparts/data/logs/cron.log 2>&1
+
+# Chủ nhật 4h: cắt log cron khi quá 5 MB
+0 4 * * 0 f=/home/iparts/data/logs/cron.log; [ -f "$f" ] && [ "$(stat -c\%s "$f")" -gt 5242880 ] && tail -n 2000 "$f" > "$f.tmp" && mv "$f.tmp" "$f"

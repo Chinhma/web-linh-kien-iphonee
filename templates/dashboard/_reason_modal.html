@@ -1,0 +1,23 @@
+{# Modal bắt buộc chọn lý do: modal_id, title, action, reasons, submit_label, hint (tùy chọn) #}
+<div id="{{ modal_id }}" data-modal hidden class="fixed inset-0 z-[90] flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true" aria-labelledby="{{ modal_id }}-title">
+  <form method="post" {% if action %}action="{{ action }}"{% endif %} class="relative max-h-[90vh] w-full max-w-md overflow-y-auto rounded-modal bg-white p-6" data-reason-form>
+    {% csrf_token %}
+    <button type="button" data-modal-close class="icon-btn absolute right-3 top-3" aria-label="Đóng"><i data-lucide="x"></i></button>
+    <h2 id="{{ modal_id }}-title" class="pr-8 text-lg font-bold" data-reason-title>{{ title }}</h2>
+    <p class="mt-1 text-sm text-muted">Chọn lý do (bắt buộc):</p>
+    <p class="mt-2 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800" data-reason-paid-hint {% if not paid %}hidden{% endif %}>Đơn đã thanh toán, hệ thống sẽ đánh dấu <strong>Cần hoàn tiền</strong>.</p>
+    {% if hint %}<p class="mt-2 rounded-lg bg-amber-50 p-2.5 text-sm text-amber-800">{{ hint }}</p>{% endif %}
+    <div class="mt-4 space-y-2">
+      {% for r in reasons %}
+        <label class="flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border border-border p-3 text-sm has-[:checked]:border-primary has-[:checked]:bg-primary-light/40">
+          <input type="radio" name="reason" value="{{ r }}" class="text-primary" {% if r == 'Khác' %}data-reason-other-radio{% endif %}>{{ r }}</label>
+      {% endfor %}
+      <textarea name="reason_other" rows="2" maxlength="300" class="form-input" placeholder="Nhập lý do cụ thể (bắt buộc khi chọn Khác)" data-reason-other></textarea>
+      <p class="form-error" data-reason-error hidden>Vui lòng chọn lý do (chọn "Khác" thì nhập nội dung).</p>
+    </div>
+    <div class="mt-6 flex justify-end gap-2">
+      <button type="button" data-modal-close class="btn-secondary">Hủy bỏ</button>
+      <button type="submit" class="btn-danger" data-reason-submit>{{ submit_label }}</button>
+    </div>
+  </form>
+</div>

@@ -49,16 +49,16 @@
       {% endif %}
     </div>
   </section>
-  <section id="chat-window" hidden class="fixed inset-0 z-[85] flex flex-col overflow-hidden bg-white shadow-card-hover sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[600px] sm:max-h-[calc(100vh-7rem)] sm:w-[380px] sm:rounded-modal sm:border sm:border-border" aria-label="iParts AI Assistant" role="dialog">
-    <header class="flex items-center gap-3 bg-primary px-4 py-3 text-white">
+  <section id="chat-window" hidden class="fixed inset-x-0 top-0 z-[85] flex h-[100dvh] flex-col overflow-hidden bg-white pb-safe sm:pb-0 shadow-card-hover sm:inset-auto sm:bottom-24 sm:right-6 sm:h-[600px] sm:max-h-[calc(100vh-7rem)] sm:w-[380px] sm:rounded-modal sm:border sm:border-border" aria-label="iParts AI Assistant" role="dialog">
+    <header class="flex items-center gap-2 bg-primary px-3 py-2.5 pt-[max(0.625rem,env(safe-area-inset-top))] text-white sm:gap-3 sm:px-4 sm:py-3">
       <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white"><img src="{% static 'images/brand/chatbot-avatar-sm.png' %}?v=1" alt="iParts AI Assistant" class="h-full w-full rounded-full object-cover"></span>
       <div class="min-w-0 flex-1">
         <div class="font-semibold">iParts AI Assistant</div>
         <div id="chat-status" class="flex items-center gap-1.5 text-xs text-blue-100"><span class="h-2 w-2 rounded-full bg-green-400"></span><span>Đang hoạt động</span></div>
       </div>
-      <button type="button" id="chat-new" class="rounded-lg p-1.5 hover:bg-white/15" title="Cuộc trò chuyện mới" aria-label="Cuộc trò chuyện mới"><i data-lucide="square-pen" class="h-5 w-5"></i></button>
-      <button type="button" id="chat-minimize" class="rounded-lg p-1.5 hover:bg-white/15" title="Thu nhỏ" aria-label="Thu nhỏ"><i data-lucide="minus" class="h-5 w-5"></i></button>
-      <button type="button" id="chat-close" class="rounded-lg p-1.5 hover:bg-white/15" title="Đóng" aria-label="Đóng"><i data-lucide="x" class="h-5 w-5"></i></button>
+      <button type="button" id="chat-new" class="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-white/15 sm:h-auto sm:w-auto sm:p-1.5" title="Cuộc trò chuyện mới" aria-label="Cuộc trò chuyện mới"><i data-lucide="square-pen" class="h-5 w-5"></i></button>
+      <button type="button" id="chat-minimize" class="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-white/15 sm:h-auto sm:w-auto sm:p-1.5" title="Thu nhỏ" aria-label="Thu nhỏ"><i data-lucide="minus" class="h-5 w-5"></i></button>
+      <button type="button" id="chat-close" class="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-white/15 sm:h-auto sm:w-auto sm:p-1.5" title="Đóng" aria-label="Đóng"><i data-lucide="x" class="h-5 w-5"></i></button>
     </header>
     <div id="chat-messages" class="flex-1 space-y-3 overflow-y-auto bg-white p-4" aria-live="polite"></div>
     <div id="chat-typing" hidden class="flex items-center gap-2 px-4 pb-2 text-xs text-muted">

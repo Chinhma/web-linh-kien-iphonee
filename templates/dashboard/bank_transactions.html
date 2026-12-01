@@ -1,0 +1,59 @@
+{% extends 'base_admin.html' %}
+{% block content %}
+<p class="mb-4 text-sm text-muted">Mọi giao dịch tiền vào do SePay gửi về (kể cả giao dịch không khớp đơn). Giao dịch <strong>Không tìm thấy đơn</strong> / <strong>Sai số tiền</strong> có thể gán tay vào đơn.</p>
+<div class="no-scrollbar mb-4 flex gap-2 overflow-x-auto">
+  <a href="?" class="chip {% if not status %}is-active{% endif %}">Tất cả</a>
+  {% for v, label, n in statuses %}
+    <a href="?status={{ v }}" class="chip {% if status == v %}is-active{% endif %}">{{ label }} <span class="rounded-full bg-slate-100 px-1.5 text-xs">{{ n }}</span></a>
+  {% endfor %}
+</div>
+{% if need_action %}
+  <p class="mb-4 flex items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800" role="alert"><i data-lucide="alert-triangle" class="h-4 w-4 shrink-0"></i>Có {{ need_action }} giao dịch cần xử lý tay (không tìm thấy đơn / sai số tiền).</p>
+{% endif %}
+<form method="get" class="mb-4 flex flex-wrap gap-2">
+  {% if status %}<input type="hidden" name="status" value="{{ status }}">{% endif %}
+  <input name="q" value="{{ q }}" placeholder="Nội dung CK, mã thanh toán, mã đơn, mã tham chiếu" class="form-input w-80 max-w-full py-2" aria-label="Tìm giao dịch">
+  <button class="btn-secondary">Tìm</button>
+  <span class="ml-auto self-center text-sm text-muted">{{ total }} giao dịch</span>
+</form>
+<div class="card overflow-x-auto">
+  <table class="data-table min-w-[960px]">
+    <thead><tr>
+      <th>{% include 'dashboard/_sort.html' with key='time' label='Thời gian' %}</th><th>SePay / Ngân hàng</th>
+      <th>{% include 'dashboard/_sort.html' with key='amount' label='Số tiền' %}</th><th>Nội dung CK</th><th>Mã</th><th>Trạng thái</th><th>Đơn hàng / Xử lý</th>
+    </tr></thead>
+    <tbody>
+      {% for tx in page_obj %}
+        <tr class="align-top">
+          <td class="whitespace-nowrap text-xs">{{ tx.transaction_date|default:tx.created_at|dt }}<div class="text-muted">nhận {{ tx.created_at|dt }}</div></td>
+          <td class="text-xs">#{{ tx.sepay_id }}<div class="text-muted">{{ tx.gateway }} · {{ tx.account_number }}</div>{% if tx.reference_code %}<div class="text-muted">Ref: {{ tx.reference_code }}</div>{% endif %}</td>
+          <td class="whitespace-nowrap font-semibold text-success">+{{ tx.amount_in|vnd }}</td>
+          <td class="max-w-[220px] break-words text-xs">{{ tx.content|default:'—' }}</td>
+          <td class="font-mono text-xs">{{ tx.code|default:'—' }}</td>
+          <td>
+            <span class="{% if tx.status == 'matched' %}badge-success{% elif tx.status == 'unmatched' %}badge-muted{% elif tx.status == 'amount_mismatch' %}badge-warning{% else %}badge-danger{% endif %}">{{ tx.get_status_display }}</span>
+            {% if tx.note %}<p class="mt-1 max-w-[220px] text-xs text-muted">{{ tx.note }}</p>{% endif %}
+          </td>
+          <td class="text-sm">
+            {% if tx.order %}<a href="{% url 'dashboard:order_detail' tx.order.code %}" class="link">{{ tx.order.code }}</a>
+              <div class="text-xs text-muted">{{ tx.order.total|vnd }} · {{ tx.order.get_payment_status_display }}</div>{% endif %}
+            {% if tx.handled_by %}<div class="text-xs text-muted">Xử lý: {{ tx.handled_by.display_name }}</div>{% endif %}
+            {% if tx.status == 'unmatched' or tx.status == 'amount_mismatch' %}
+              <form method="post" action="{% url 'dashboard:bank_transaction_assign' tx.pk %}" class="mt-2 flex gap-1"
+                    data-confirm="Gán giao dịch +{{ tx.amount_in|vnd }} (SePay #{{ tx.sepay_id }}) vào đơn và xác nhận ĐÃ THANH TOÁN?" data-confirm-title="Gán vào đơn" data-confirm-ok="Gán & xác nhận">
+                {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <input name="order_code" required placeholder="Mã đơn / IPS000123" class="form-input w-36 py-1.5 text-xs" aria-label="Mã đơn cần gán"
+                       value="{% if tx.order %}{{ tx.order.code }}{% endif %}">
+                <button class="btn-primary btn-sm">Gán vào đơn</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7">{% include 'dashboard/components/empty_state.html' with icon='landmark' title='Chưa có giao dịch chuyển khoản nào' %}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% include 'dashboard/components/pagination.html' %}
+{% endblock %}

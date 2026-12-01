@@ -42,8 +42,9 @@ def d(value) -> str:
 
 BADGE_COLORS = {
     # Đơn hàng
-    'pending': 'warning', 'confirmed': 'primary', 'preparing': 'primary', 'shipping': 'primary-strong',
-    'delivered': 'success', 'cancelled': 'danger',
+    'awaiting_payment': 'muted', 'pending': 'warning', 'confirmed': 'primary', 'preparing': 'primary',
+    'shipping': 'primary-strong', 'delivered': 'success', 'cancelled': 'danger',
+    'delivery_failed': 'danger', 'returning': 'purple', 'returned': 'muted', 'pending_refund': 'warning',
     # Thanh toán
     'unpaid': 'muted', 'paid': 'success', 'failed': 'danger', 'refund_pending': 'warning', 'refunded': 'muted',
     'success': 'success',
@@ -51,7 +52,7 @@ BADGE_COLORS = {
     'in_stock': 'success', 'low_stock': 'warning', 'out_of_stock': 'danger',
     # Tương thích / đánh giá / sản phẩm
     'verified': 'success', 'unverified': 'warning', 'incompatible': 'danger',
-    'approved': 'success', 'hidden': 'muted', 'active': 'success', 'draft': 'muted', 'discontinued': 'danger',
+    'approved': 'success', 'rejected': 'danger', 'hidden': 'muted', 'active': 'success', 'draft': 'muted', 'discontinued': 'danger',
     'running': 'success', 'upcoming': 'primary', 'expired': 'muted', 'disabled': 'danger',
 }
 
@@ -164,3 +165,66 @@ def percent_of(value, total):
         return round(float(value) * 100 / float(total)) if float(total) else 0
     except (TypeError, ValueError):
         return 0
+
+
+@register.simple_tag
+def pending_approval_count() -> int:
+    """Số đơn chờ duyệt (lối tắt "Đơn chờ duyệt" trong menu tài khoản của staff ở trang khách)."""
+    from orders.models import Order
+
+    return Order.objects.filter(status=Order.Status.PENDING).count()
+
+
+@register.filter
+def time_ago(value) -> str:
+    """"5 phút trước", "3 giờ trước", "2 ngày trước" (tiếng Việt, không phụ thuộc bản dịch của Django)."""
+    if not value:
+        return ''
+    from django.utils import timezone
+
+    seconds = max(0, int((timezone.now() - value).total_seconds()))
+    if seconds < 60:
+        return 'Vừa xong'
+    for size, unit in ((86400, 'ngày'), (3600, 'giờ'), (60, 'phút')):
+        if seconds >= size:
+            return f'{seconds // size} {unit} trước'
+    return ''
+
+
+@register.filter
+def star_fills(value) -> list:
+    """5 phần trăm tô cho 5 ngôi sao theo PHẦN LẺ (không làm tròn): 4.2 -> [100, 100, 100, 100, 20]."""
+    try:
+        rating = max(0.0, min(5.0, float(value or 0)))
+    except (TypeError, ValueError):
+        rating = 0.0
+    return [round(max(0.0, min(1.0, rating - i)) * 100) for i in range(5)]
+
+
+@register.filter
+def rating_vn(value) -> str:
+    """Điểm 1 chữ số thập phân, dấu phẩy kiểu Việt Nam: 4.2 -> '4,2' (ROUND_HALF_UP)."""
+    from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+
+    try:
+        return str(Decimal(str(value or 0)).quantize(Decimal('0.1'), ROUND_HALF_UP)).replace('.', ',')
+    except InvalidOperation:
+        return '0,0'
+
+
+@register.filter
+def mmss(seconds) -> str:
+    """Thời lượng video: 27.4 -> '0:27'."""
+    try:
+        s = int(round(float(seconds)))
+    except (TypeError, ValueError):
+        return ''
+    return f'{s // 60}:{s % 60:02d}'
+
+
+@register.filter
+def review_state(order_item) -> str:
+    """'reviewed' | 'can' | 'expired' | '' – nút đánh giá ở chi tiết đơn của khách."""
+    from reviews.services import item_review_state
+
+    return item_review_state(order_item)

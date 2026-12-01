@@ -6,8 +6,9 @@ from core.templatetags.iparts import vnd
 from .models import Order, OrderItem, OrderStatusHistory
 from .services import OrderError, change_order_status, expire_unpaid_orders, mark_refunded
 
-COLORS = {'pending': '#F59E0B', 'confirmed': '#2563EB', 'preparing': '#2563EB', 'shipping': '#1D4ED8',
-          'delivered': '#16A34A', 'cancelled': '#DC2626'}
+COLORS = {'awaiting_payment': '#94A3B8', 'pending': '#F59E0B', 'confirmed': '#2563EB', 'preparing': '#2563EB',
+          'shipping': '#1D4ED8', 'delivered': '#16A34A', 'delivery_failed': '#DC2626', 'returning': '#7C3AED',
+          'returned': '#64748B', 'cancelled': '#DC2626'}
 
 
 class OrderItemInline(admin.TabularInline):
@@ -45,7 +46,8 @@ class OrderAdmin(admin.ModelAdmin):
     readonly_fields = [f.name for f in Order._meta.fields if f.name not in ('note',)]
     fieldsets = [
         ('Đơn hàng', {'fields': ['code', 'user', 'status', 'created_at', 'confirmed_at', 'shipped_at', 'delivered_at',
-                                 'cancelled_at', 'cancel_reason', 'cancelled_by']}),
+                                 'status_changed_at', 'cancelled_at', 'cancel_reason', 'cancel_note', 'cancelled_by',
+                                 'failed_reason', 'returned_at']}),
         ('Người nhận', {'fields': ['recipient_name', 'recipient_phone', 'recipient_email', 'province_name', 'ward_name',
                                    'street_address', 'note', 'shipping_method']}),
         ('Thanh toán', {'fields': ['payment_method', 'payment_status', 'paid_at', 'payment_expires_at', 'subtotal',

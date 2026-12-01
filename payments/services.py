@@ -55,11 +55,14 @@ def apply_gateway_result(result: GatewayResult, source: str = 'return') -> str:
             if order.status != Order.Status.CANCELLED:
                 order.payment_status = Order.PaymentStatus.PAID
                 order.paid_at = now
-            else:  # Đơn đã hủy (quá hạn) nhưng tiền vẫn về -> chờ hoàn tiền
+            else:  # Đơn đã hủy (quá hạn) nhưng tiền vẫn về -> cần hoàn tiền
                 order.payment_status = Order.PaymentStatus.REFUND_PENDING
-            order.save(update_fields=['payment_status', 'paid_at', 'updated_at'])
-            OrderStatusHistory.objects.create(order=order, from_status=order.status, to_status=order.status,
+                order.refund_status = Order.RefundStatus.PENDING_REFUND
+            order.save(update_fields=['payment_status', 'refund_status', 'paid_at', 'updated_at'])
+            OrderStatusHistory.objects.create(order=order, from_status=order.status, to_status=order.status, source='payment',
                                               note=f'Thanh toán {order.get_payment_method_display()} thành công')
+            from orders.services import on_payment_success
+            on_payment_success(order)  # Chờ thanh toán -> Chờ duyệt
         else:
             payment.status = Payment.Status.CANCELLED if result.response_code == '24' else Payment.Status.FAILED
             if order.payment_status == Order.PaymentStatus.PENDING:

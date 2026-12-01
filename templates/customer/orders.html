@@ -3,10 +3,10 @@
 {% block account_content %}
 <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
   <h1 class="text-2xl">Đơn hàng của tôi</h1>
-  <form method="get" class="relative">
+  <form method="get" class="relative w-full sm:w-auto">
     {% if tab %}<input type="hidden" name="tab" value="{{ tab }}">{% endif %}
     <i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"></i>
-    <input name="q" value="{{ q }}" placeholder="Tìm theo mã đơn" class="form-input w-56 pl-9" aria-label="Tìm theo mã đơn">
+    <input name="q" value="{{ q }}" placeholder="Tìm theo mã đơn" type="search" class="form-input w-full pl-9 sm:w-56" aria-label="Tìm theo mã đơn">
   </form>
 </div>
 <div class="no-scrollbar mb-4 flex gap-1 overflow-x-auto border-b border-border">

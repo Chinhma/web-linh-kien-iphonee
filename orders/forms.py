@@ -7,12 +7,14 @@ from .models import Order
 
 
 class CheckoutForm(AdministrativeAreaMixin, forms.Form):
-    recipient_name = forms.CharField(label='Họ và tên', min_length=2, max_length=100)
-    recipient_phone = forms.CharField(label='Số điện thoại', max_length=15, validators=[validate_vn_phone])
-    recipient_email = forms.EmailField(label='Email')
+    recipient_name = forms.CharField(label='Họ và tên', min_length=2, max_length=100,
+                                     widget=forms.TextInput(attrs={'autocomplete': 'name'}))
+    recipient_phone = forms.CharField(label='Số điện thoại', max_length=15, validators=[validate_vn_phone],
+                                      widget=forms.TextInput(attrs={'type': 'tel', 'autocomplete': 'tel', 'inputmode': 'tel'}))
+    recipient_email = forms.EmailField(label='Email', widget=forms.EmailInput(attrs={'autocomplete': 'email', 'inputmode': 'email'}))
     street_address = forms.CharField(label='Địa chỉ chi tiết', max_length=255,
                                      widget=forms.TextInput(attrs={'placeholder': 'Số nhà, tên đường, thôn/xóm...',
-                                                                   'autocomplete': 'off'}))
+                                                                   'autocomplete': 'address-line1'}))
     note = forms.CharField(label='Ghi chú', max_length=500, required=False,
                            widget=forms.Textarea(attrs={'rows': 2, 'placeholder': 'Ví dụ: giao giờ hành chính'}))
     save_address = forms.BooleanField(label='Lưu địa chỉ này vào sổ địa chỉ', required=False)

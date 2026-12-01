@@ -7,6 +7,7 @@ from django.utils import timezone
 from core.utils import strip_accents, to_int
 
 from .models import Category, Compatibility, IPhoneModel, Product, ProductImage
+from .search import RELEVANCE_ORDER, query_q, smart_search
 
 SORT_OPTIONS = {
     'newest': 'Mới nhất',
@@ -16,6 +17,7 @@ SORT_OPTIONS = {
     'rating': 'Đánh giá cao',
     'name': 'Tên A–Z',
 }
+RELEVANCE_LABEL = 'Phù hợp nhất'  # chỉ có khi đang tìm theo từ khóa
 
 
 def with_card_data(qs):
@@ -48,24 +50,27 @@ def on_sale_products():
 
 
 def search_filter(q: str) -> Q:
-    """Tìm theo tên, SKU, mô tả ngắn, tên dòng iPhone tương thích; hỗ trợ gõ không dấu."""
+    """Điều kiện tìm theo từ khóa (giữ tên hàm cũ vì chatbot đang gọi).
+
+    Áp dụng Lớp 1 + 2 của products/search.py: bỏ dấu, tách "ip13pm", hiểu viết tắt (ip, pm, mh, cs, kl...).
+    Vẫn giữ điều kiện cũ (tên / SKU chứa nguyên câu) để không mất kết quả nào so với trước.
+    """
     q = q.strip()
-    plain = strip_accents(q).lower()
-    condition = Q()
-    for word in plain.split():
-        condition &= (Q(search_text__icontains=word)
-                      | Q(compatibilities__iphone_model__name__icontains=word,
-                          compatibilities__status=Compatibility.Status.VERIFIED))
-    return (Q(name__icontains=q) | Q(sku__icontains=q) | Q(short_description__icontains=q) | condition)
+    return Q(name__icontains=q) | Q(sku__icontains=q) | Q(short_description__icontains=q) | query_q(q)
 
 
 def filter_products(params, base_qs=None):
-    """Áp dụng bộ lọc từ tham số URL. Tham số không hợp lệ bị bỏ qua (không gây lỗi 500)."""
+    """Áp dụng bộ lọc từ tham số URL. Tham số không hợp lệ bị bỏ qua (không gây lỗi 500).
+
+    Trả về (queryset, bộ lọc đang áp dụng, cách sắp xếp, SearchResult | None).
+    """
     qs = annotate_effective_price(base_qs if base_qs is not None else public_products())
     applied = []
+    search = None
     q = (params.get('q') or '').strip()[:100]
     if q:
-        qs = qs.filter(search_filter(q))
+        search = smart_search(q, base_qs=qs, exact=params.get('exact') == '1')
+        qs = search.queryset
         applied.append(('q', q, f'Từ khóa: "{q}"'))
     categories = [c for c in params.getlist('category') if c]
     if categories:
@@ -105,13 +110,14 @@ def filter_products(params, base_qs=None):
     if params.get('on_sale') == '1':
         qs = qs.filter(on_sale_flag=1)
         applied.append(('on_sale', None, 'Đang giảm giá'))
-    sort = params.get('sort') if params.get('sort') in SORT_OPTIONS else 'newest'
+    sort = params.get('sort') if params.get('sort') in SORT_OPTIONS else ('relevance' if search else 'newest')
     ordering = {
+        'relevance': RELEVANCE_ORDER,
         'newest': ['-created_at'], 'price_asc': ['eff_price'], 'price_desc': ['-eff_price'],
         'best_selling': ['-sold_count', '-created_at'], 'rating': ['-rating_avg', '-rating_count'], 'name': ['name'],
     }[sort]
     qs = qs.order_by(*ordering, 'id').distinct()
-    return with_card_data(qs), applied, sort
+    return with_card_data(qs), applied, sort, search
 
 
 def compatibility_lookup(iphone: IPhoneModel, category: Category | None = None):

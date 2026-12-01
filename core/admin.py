@@ -49,8 +49,9 @@ class FAQAdmin(admin.ModelAdmin):
 
 @admin.register(Banner)
 class BannerAdmin(admin.ModelAdmin):
-    list_display = ['title', 'button_text', 'display_order', 'is_active']
+    list_display = ['__str__', 'media_type', 'button_text', 'display_order', 'is_active', 'start_at', 'end_at']
     list_editable = ['display_order', 'is_active']
+    list_filter = ['media_type', 'is_active']
 
 
 @admin.register(NewsletterSubscriber)

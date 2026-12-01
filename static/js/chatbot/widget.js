@@ -104,6 +104,7 @@ function onInput() {
 
 function openChat() {
   $('chat-window').hidden = false;
+  document.body.classList.add('chat-open');  // điện thoại: chat toàn màn hình -> khoá cuộn trang phía sau
   $('chat-unread').hidden = true;
   $('chat-launcher').classList.remove('pulse-ring');
   saveState({ open: true });
@@ -112,6 +113,7 @@ function openChat() {
 
 function closeChat() {
   $('chat-window').hidden = true;
+  document.body.classList.remove('chat-open');
   saveState({ open: false });
 }
 
@@ -172,5 +174,6 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.querySelectorAll('[data-chat-ask]').forEach((btn) => btn.addEventListener('click', () => openChatWith(btn.dataset.chatAsk)));
   document.querySelectorAll('[data-open-chat]').forEach((btn) => btn.addEventListener('click', openChat));
-  if (saved.open) openChat();
+  // Điện thoại: chat chiếm toàn màn hình -> không tự mở lại khi sang trang khác (máy tính giữ nguyên)
+  if (saved.open && window.matchMedia('(min-width: 640px)').matches) openChat();
 });

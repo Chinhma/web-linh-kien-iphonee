@@ -6,7 +6,7 @@
     {% if password %}
       <div class="relative">
         {{ field }}
-        <button type="button" data-toggle-password="{{ field.id_for_label }}" class="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-muted hover:text-text" aria-label="Hiện mật khẩu"><i data-lucide="eye" class="h-4 w-4"></i></button>
+        <button type="button" data-toggle-password="{{ field.id_for_label }}" class="hit-area absolute right-2 top-1/2 -translate-y-1/2 rounded p-1.5 text-muted hover:text-text" aria-label="Hiện mật khẩu"><i data-lucide="eye" class="h-4 w-4"></i></button>
       </div>
     {% else %}
       {{ field }}

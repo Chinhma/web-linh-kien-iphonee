@@ -14,9 +14,9 @@
       <ul class="mt-1 list-disc pl-5">{% for field in form %}{% for e in field.errors %}<li>{{ field.label }}: {{ e }}</li>{% endfor %}{% endfor %}{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}</ul>
     </div>
   {% endif %}
-  <div class="grid gap-5 xl:grid-cols-3">
+  <div class="grid grid-cols-1 gap-5 xl:grid-cols-3">
     {# ================= CỘT TRÁI (2/3) ================= #}
-    <div class="space-y-5 xl:col-span-2">
+    <div class="min-w-0 space-y-5 xl:col-span-2">
       <section class="card p-5">
         <h2 class="mb-4 font-bold">Thông tin cơ bản</h2>
         <div class="grid gap-4 md:grid-cols-2">
@@ -109,7 +109,7 @@
       </section>
       <section class="card p-5">
         <div class="mb-4 flex flex-wrap items-center justify-between gap-2"><h2 class="font-bold">Thông số kỹ thuật</h2>
-          <div class="flex gap-2"><button type="button" class="btn-ghost btn-sm" data-spec-template><i data-lucide="wand-sparkles" class="h-4 w-4"></i>Dùng mẫu thông số theo loại</button><button type="button" class="btn-secondary btn-sm" data-spec-add><i data-lucide="plus" class="h-4 w-4"></i>Thêm dòng</button></div></div>
+          <div class="flex flex-wrap gap-2"><button type="button" class="btn-ghost btn-sm" data-spec-template><i data-lucide="wand-sparkles" class="h-4 w-4"></i>Dùng mẫu thông số theo loại</button><button type="button" class="btn-secondary btn-sm" data-spec-add><i data-lucide="plus" class="h-4 w-4"></i>Thêm dòng</button></div></div>
         <div class="hidden grid-cols-[1fr_1fr_40px] gap-2 pb-1 text-xs font-semibold uppercase text-muted md:grid"><span>Tên thông số</span><span>Giá trị</span><span></span></div>
         <div class="space-y-2" data-spec-rows></div>
       </section>
@@ -132,7 +132,7 @@
     </div>
 
     {# ================= CỘT PHẢI (1/3) ================= #}
-    <div class="space-y-5 xl:sticky xl:top-20 xl:self-start">
+    <div class="min-w-0 space-y-5 xl:sticky xl:top-20 xl:self-start">
       <section class="card space-y-3 p-5">
         <h2 class="font-bold">Trạng thái</h2>
         {% include 'includes/components/field.html' with field=form.status %}

@@ -2,17 +2,17 @@
 {% if store.announcement_text %}
   <div id="announcement-bar" data-hash="{{ store.announcement_text|length }}{{ store.updated_at|date:'U' }}" class="bg-brand text-white">
     <div class="container-x flex items-center justify-center gap-3 py-2 text-center text-xs sm:text-sm">
-      <i data-lucide="megaphone" class="hidden h-4 w-4 sm:block"></i>
-      <span>{{ store.announcement_text }}</span>
-      <button type="button" data-close class="ml-2 rounded p-0.5 hover:bg-white/20" aria-label="Đóng thông báo"><i data-lucide="x" class="h-4 w-4"></i></button>
+      <i data-lucide="megaphone" class="hidden h-4 w-4 shrink-0 sm:block"></i>
+      <span class="min-w-0 max-sm:truncate" title="{{ store.announcement_text }}">{{ store.announcement_text }}</span>
+      <button type="button" data-close class="hit-area ml-2 shrink-0 rounded p-0.5 hover:bg-white/20" aria-label="Đóng thông báo"><i data-lucide="x" class="h-4 w-4"></i></button>
     </div>
   </div>
 {% endif %}
 <header id="site-header" class="sticky top-0 z-40 border-b border-border bg-white/95 backdrop-blur transition-shadow">
-  <div class="container-x flex h-[72px] items-center gap-3 lg:gap-8">
-    <button type="button" class="icon-btn lg:hidden" data-drawer-open="mobile-drawer" aria-label="Mở menu"><i data-lucide="menu"></i></button>
-    <a href="{% url 'products:home' %}" class="shrink-0 transition hover:opacity-90 lg:ml-6 xl:ml-10" aria-label="{{ store.store_name }} – Trang chủ">
-      <img src="{% static 'images/brand/logo-horizontal.svg' %}?v=2" alt="{{ store.store_name }}" class="h-9 w-auto lg:h-11" width="183" height="44">
+  <div class="container-x flex h-14 items-center gap-2 sm:gap-3 md:h-[72px] lg:gap-8">
+    <button type="button" class="icon-btn -ml-2 shrink-0 lg:hidden" data-drawer-open="mobile-drawer" aria-label="Mở menu" aria-controls="mobile-drawer" aria-expanded="false"><i data-lucide="menu"></i></button>
+    <a href="{% url 'products:home' %}" class="flex min-h-[44px] shrink-0 items-center transition hover:opacity-90 lg:ml-6 lg:block lg:min-h-0 xl:ml-10" aria-label="{{ store.store_name }} – Trang chủ">
+      <img src="{% static 'images/brand/logo-horizontal.svg' %}?v=2" alt="{{ store.store_name }}" class="h-8 w-auto sm:h-9 lg:h-11" width="183" height="44">
     </a>
 
     <form action="{% url 'products:list' %}" method="get" role="search" class="relative mx-auto hidden w-full max-w-2xl flex-1 md:block" data-search-suggest>
@@ -20,13 +20,12 @@
       <i data-lucide="search" class="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted"></i>
       <input id="header-search" name="q" value="{{ request.GET.q|default:'' }}" autocomplete="off" placeholder="Bạn cần tìm linh kiện gì? Ví dụ: màn hình iPhone 13 Pro, pin iPhone 11..." class="form-input h-11 rounded-full pl-11 pr-28 focus:border-brand focus:ring-brand/20">
       <button type="submit" class="btn absolute right-1 bg-brand text-white hover:bg-brand-dark top-1/2 h-9 -translate-y-1/2 rounded-full px-5">Tìm kiếm</button>
-      <div data-suggest-box hidden class="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-border bg-white shadow-card-hover"></div>
+      <div data-suggest-box hidden class="absolute left-0 right-0 top-full z-50 mt-2 max-h-[70vh] overflow-y-auto rounded-xl border border-border bg-white shadow-card-hover"></div>
     </form>
 
     <div class="ml-auto flex shrink-0 items-center gap-1 md:ml-0">
-      <button type="button" class="icon-btn md:hidden" data-mobile-search-toggle aria-label="Tìm kiếm"><i data-lucide="search"></i></button>
       {% if not is_admin_user %}
-        <a href="{% url 'cart:wishlist' %}" class="icon-btn relative" aria-label="Yêu thích">
+        <a href="{% url 'cart:wishlist' %}" class="icon-btn relative max-sm:hidden" aria-label="Yêu thích">
           <i data-lucide="heart"></i>
           <span data-wishlist-count {% if not wishlist_count %}hidden{% endif %} class="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1 text-[11px] font-bold text-white">{{ wishlist_count }}</span>
         </a>
@@ -37,17 +36,19 @@
       {% endif %}
       {% if user.is_authenticated %}
         <div class="relative" data-dropdown>
-          <button type="button" data-dropdown-trigger aria-expanded="false" class="ml-1 flex items-center gap-2 rounded-full p-1 pr-2 hover:bg-slate-100">
+          <button type="button" data-dropdown-trigger aria-expanded="false" aria-label="Tài khoản" class="ml-1 flex min-h-[44px] items-center gap-2 rounded-full p-1 pr-2 hover:bg-slate-100 lg:min-h-0">
             {% if user.avatar %}<img src="{{ user.avatar.url }}" alt="" class="h-8 w-8 rounded-full object-cover">
             {% else %}<span class="flex h-8 w-8 items-center justify-center rounded-full bg-brand text-sm font-bold text-white">{{ user|initials }}</span>{% endif %}
             <span class="hidden max-w-[120px] truncate text-sm font-medium xl:block">{{ user.display_name }}</span>
             {% if is_admin_user %}<span class="badge bg-brand text-white px-2 py-0 text-[10px]">Admin</span>{% endif %}
             <i data-lucide="chevron-down" class="hidden h-4 w-4 xl:block"></i>
           </button>
-          <div data-dropdown-menu hidden class="absolute right-0 top-full mt-2 w-56 rounded-xl border border-border bg-white py-2 text-sm shadow-card-hover">
+          <div data-dropdown-menu hidden class="absolute right-0 top-full z-50 mt-2 w-56 rounded-xl border border-border bg-white py-2 text-sm shadow-card-hover max-sm:w-[calc(100vw-2rem)] max-sm:[&_a]:py-3 max-sm:[&_button]:py-3">
             <div class="border-b border-border px-4 pb-2 text-xs text-muted">{{ user.email }}</div>
             {% if is_admin_user %}
               <a href="{% url 'dashboard:home' %}" class="flex items-center gap-2 px-4 py-2 font-semibold text-brand hover:bg-slate-50"><i data-lucide="layout-dashboard" class="h-4 w-4"></i>Vào trang quản trị</a>
+              {% pending_approval_count as n_pending %}
+              <a href="{% url 'dashboard:order_approval' %}" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><i data-lucide="clipboard-check" class="h-4 w-4"></i><span class="flex-1">Đơn chờ duyệt</span>{% if n_pending %}<span class="rounded-full bg-danger px-1.5 text-[11px] font-bold leading-5 text-white">{{ n_pending }}</span>{% endif %}</a>
               <a href="{% url 'dashboard:profile' %}" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><i data-lucide="user-cog" class="h-4 w-4"></i>Hồ sơ quản trị</a>
             {% else %}
               <a href="{% url 'accounts:overview' %}" class="flex items-center gap-2 px-4 py-2 hover:bg-slate-50"><i data-lucide="user" class="h-4 w-4"></i>Tài khoản của tôi</a>
@@ -93,36 +94,54 @@
       <a href="tel:{{ store.hotline }}" class="flex items-center gap-2 whitespace-nowrap text-sm text-muted hover:text-primary"><i data-lucide="phone" class="h-4 w-4 text-primary"></i>Hotline: <strong class="text-text">{{ store.hotline_display }}</strong></a>
     </div>
   </div>
-  <div id="mobile-search" hidden class="border-t border-border p-3 md:hidden">
+  <div id="mobile-search" class="px-4 pb-2.5 md:hidden">
     <form action="{% url 'products:list' %}" method="get" role="search" class="relative" data-search-suggest>
       <i data-lucide="search" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"></i>
-      <input name="q" autocomplete="off" placeholder="Tìm linh kiện, SKU, dòng iPhone..." aria-label="Tìm kiếm" class="form-input rounded-full pl-9 focus:border-brand focus:ring-brand/20">
-      <div data-suggest-box hidden class="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-xl border border-border bg-white shadow-card-hover"></div>
+      <input type="search" name="q" value="{{ request.GET.q|default:'' }}" autocomplete="off" enterkeyhint="search" placeholder="Tìm linh kiện, SKU, dòng iPhone..." aria-label="Tìm kiếm" class="form-input h-11 rounded-full py-2 pl-9 focus:border-brand focus:ring-brand/20">
+      <div data-suggest-box hidden class="absolute left-0 right-0 top-full z-50 mt-2 max-h-[70vh] overflow-y-auto overscroll-contain rounded-xl border border-border bg-white shadow-card-hover"></div>
     </form>
   </div>
 </header>
 
-<div id="mobile-drawer" data-drawer hidden class="fixed inset-0 z-50 bg-slate-900/50 lg:hidden">
-  <aside class="h-full w-80 max-w-[85%] overflow-y-auto bg-white p-5">
-    <div class="mb-6 flex items-center justify-between">
+<div id="mobile-drawer" data-drawer hidden class="fixed inset-0 z-50 bg-slate-900/50 lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+  <aside class="flex h-full w-80 max-w-[85%] flex-col overflow-y-auto overscroll-contain bg-white p-5 pb-safe">
+    <div class="mb-4 flex items-center justify-between">
       <img src="{% static 'images/brand/logo-horizontal.svg' %}?v=2" alt="{{ store.store_name }}" class="h-8">
-      <button type="button" class="icon-btn" data-drawer-close aria-label="Đóng menu"><i data-lucide="x"></i></button>
+      <button type="button" class="icon-btn -mr-2" data-drawer-close aria-label="Đóng menu"><i data-lucide="x"></i></button>
     </div>
-    <nav class="space-y-1 text-sm font-medium">
-      <a href="{% url 'products:home' %}" class="block rounded-lg px-3 py-2.5 hover:bg-slate-100">Trang chủ</a>
-      <a href="{% url 'products:compatibility' %}" class="block rounded-lg px-3 py-2.5 hover:bg-slate-100">Tra cứu tương thích</a>
-      <a href="{% url 'products:new' %}" class="block rounded-lg px-3 py-2.5 hover:bg-slate-100">Sản phẩm mới</a>
-      <a href="{% url 'products:sale' %}" class="block rounded-lg px-3 py-2.5 text-danger hover:bg-red-50">Khuyến mãi</a>
-      <a href="{% url 'products:list' %}" class="block rounded-lg px-3 py-2.5 hover:bg-slate-100">Tất cả sản phẩm</a>
+    <nav class="space-y-0.5 text-[15px] font-medium" aria-label="Menu chính (di động)">
+      <a href="{% url 'products:home' %}" class="flex min-h-[44px] items-center gap-3 rounded-lg px-3 hover:bg-slate-100"><i data-lucide="house" class="h-5 w-5 text-muted"></i>Trang chủ</a>
+      <a href="{% url 'products:compatibility' %}" class="flex min-h-[44px] items-center gap-3 rounded-lg px-3 hover:bg-slate-100"><i data-lucide="smartphone" class="h-5 w-5 text-muted"></i>Tra cứu tương thích</a>
+      <a href="{% url 'products:new' %}" class="flex min-h-[44px] items-center gap-3 rounded-lg px-3 hover:bg-slate-100"><i data-lucide="sparkles" class="h-5 w-5 text-muted"></i>Sản phẩm mới</a>
+      <a href="{% url 'products:sale' %}" class="flex min-h-[44px] items-center gap-3 rounded-lg px-3 text-danger hover:bg-red-50"><i data-lucide="flame" class="h-5 w-5"></i>Khuyến mãi</a>
+      <a href="{% url 'products:list' %}" class="flex min-h-[44px] items-center gap-3 rounded-lg px-3 hover:bg-slate-100"><i data-lucide="layout-grid" class="h-5 w-5 text-muted"></i>Tất cả sản phẩm</a>
+      {% if not is_admin_user %}<a href="{% url 'cart:wishlist' %}" class="flex min-h-[44px] items-center gap-3 rounded-lg px-3 hover:bg-slate-100"><i data-lucide="heart" class="h-5 w-5 text-muted"></i>Yêu thích</a>{% endif %}
     </nav>
-    <div class="mb-2 mt-6 px-3 text-xs font-semibold uppercase tracking-wider text-muted">Danh mục linh kiện</div>
-    <nav class="space-y-1 text-sm">
+    <div class="mb-1 mt-5 px-3 text-xs font-semibold uppercase tracking-wider text-muted">Danh mục linh kiện</div>
+    <nav class="space-y-0.5 text-[15px]" aria-label="Danh mục linh kiện">
       {% for cat in nav_categories %}
-        <a href="{{ cat.get_absolute_url }}" class="flex items-center gap-3 rounded-lg px-3 py-2 hover:bg-slate-100"><i data-lucide="{{ cat.icon }}" class="h-4 w-4 text-primary"></i>{{ cat.name }}</a>
+        {% with kids=cat.children.all %}
+          {% if kids %}
+            <div data-accordion>
+              <div class="flex items-center">
+                <a href="{{ cat.get_absolute_url }}" class="flex min-h-[44px] flex-1 items-center gap-3 rounded-lg px-3 hover:bg-slate-100"><i data-lucide="{{ cat.icon }}" class="h-5 w-5 text-primary"></i>{{ cat.name }}</a>
+                <button type="button" data-accordion-trigger aria-expanded="false" class="icon-btn shrink-0" aria-label="Danh mục con của {{ cat.name }}"><i data-lucide="chevron-down" data-accordion-icon class="h-4 w-4 transition"></i></button>
+              </div>
+              <div class="hidden pb-1 pl-11" data-accordion-panel>
+                {% for child in kids %}{% if child.is_active %}<a href="{{ child.get_absolute_url }}" class="flex min-h-[44px] items-center rounded-lg px-3 text-muted hover:bg-slate-100 hover:text-text">{{ child.name }}</a>{% endif %}{% endfor %}
+              </div>
+            </div>
+          {% else %}
+            <a href="{{ cat.get_absolute_url }}" class="flex min-h-[44px] items-center gap-3 rounded-lg px-3 hover:bg-slate-100"><i data-lucide="{{ cat.icon }}" class="h-5 w-5 text-primary"></i>{{ cat.name }}</a>
+          {% endif %}
+        {% endwith %}
       {% endfor %}
     </nav>
+    {% if store.hotline %}
+      <a href="tel:{{ store.hotline }}" class="mt-5 flex min-h-[44px] items-center gap-3 rounded-xl bg-primary-light/60 px-3 py-2 text-sm"><i data-lucide="phone" class="h-5 w-5 text-primary"></i><span>Hotline: <strong>{{ store.hotline_display }}</strong></span></a>
+    {% endif %}
     {% if not user.is_authenticated %}
-      <div class="mt-6 grid grid-cols-2 gap-2">
+      <div class="mt-5 grid grid-cols-2 gap-2">
         <a href="{% url 'accounts:login' %}" class="btn-secondary">Đăng nhập</a>
         <a href="{% url 'accounts:register' %}" class="btn-primary">Đăng ký</a>
       </div>
