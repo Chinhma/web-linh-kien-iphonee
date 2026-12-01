@@ -38,6 +38,8 @@ if not SECRET_KEY:
         raise ImproperlyConfigured('Thiếu SECRET_KEY trong file .env (bắt buộc khi DEBUG=False).')
 
 ALLOWED_HOSTS = env_list('ALLOWED_HOSTS', '127.0.0.1,localhost')
+# API/AJAX bị lỗi CSRF trả JSON 403 thay vì trang HTML
+CSRF_FAILURE_VIEW = 'core.views.csrf_failure'
 CSRF_TRUSTED_ORIGINS = env_list('CSRF_TRUSTED_ORIGINS', 'http://127.0.0.1:8888,http://localhost:8888')
 
 INSTALLED_APPS = [

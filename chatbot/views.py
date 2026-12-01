@@ -1,6 +1,8 @@
+import functools
 import json
+import logging
 
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.csrf import ensure_csrf_cookie
 
 from core.utils import api_error, api_ok, to_int
 
@@ -8,6 +10,27 @@ from .models import ChatbotSetting
 from .services import gemini_client
 from .services.assistant import (MAX_MESSAGE_LENGTH, RateLimited, check_rate_limit, conversation_queryset,
                                  handle_message, history_payload)
+
+
+logger = logging.getLogger(__name__)
+
+
+def json_api(method):
+    """API chatbot LUÔN trả JSON: sai method -> 405 JSON, lỗi không lường trước -> 500 JSON (ghi log)."""
+    def decorator(view):
+        @functools.wraps(view)
+        def wrapper(request, *args, **kwargs):
+            if request.method != method:
+                response = api_error('METHOD_NOT_ALLOWED', 'Phương thức không được hỗ trợ.', status=405)
+                response['Allow'] = method
+                return response
+            try:
+                return view(request, *args, **kwargs)
+            except Exception:  # noqa: BLE001 – trả JSON thay vì trang lỗi HTML
+                logger.exception('Lỗi API chatbot %s', request.path)
+                return api_error('SERVER_ERROR', 'Trợ lý đang bận, vui lòng thử lại sau ít phút.', status=500)
+        return wrapper
+    return decorator
 
 
 def _ensure_session(request):
@@ -21,7 +44,7 @@ def _ensure_session(request):
         request.session.modified = True
 
 
-@require_POST
+@json_api('POST')
 def api_message(request):
     """POST /api/chatbot/message/ – view mỏng: kiểm tra đầu vào, rate limit, gọi service."""
     _ensure_session(request)
@@ -44,9 +67,10 @@ def api_message(request):
     return api_ok(handle_message(request, message, to_int(data.get('conversation_id'))))
 
 
-@require_GET
+@ensure_csrf_cookie
+@json_api('GET')
 def api_history(request):
-    """Chỉ trả hội thoại thuộc user/session hiện tại."""
+    """Chỉ trả hội thoại thuộc user/session hiện tại. Đặt luôn cookie CSRF (widget gọi API này khi mở)."""
     _ensure_session(request)
     setting = ChatbotSetting.get_solo()
     qs = conversation_queryset(request)
@@ -64,7 +88,7 @@ def api_history(request):
     })
 
 
-@require_POST
+@json_api('POST')
 def api_reset(request):
     _ensure_session(request)
     return api_ok(message='Đã bắt đầu cuộc trò chuyện mới.')

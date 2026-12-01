@@ -81,3 +81,13 @@ def error_500(request):
     from django.template import loader
 
     return HttpResponseServerError(loader.get_template('500.html').render({}))
+
+
+def csrf_failure(request, reason=''):
+    """CSRF_FAILURE_VIEW: API/AJAX nhận JSON 403 (JS hiểu được), trang thường giữ trang lỗi mặc định của Django."""
+    is_api = request.path.startswith('/api/') or request.headers.get('x-requested-with') == 'XMLHttpRequest'
+    if is_api:
+        return api_error('CSRF_FAILED', 'Phiên làm việc đã hết hạn, vui lòng tải lại trang.', status=403, error='csrf')
+    from django.views.csrf import csrf_failure as default_csrf_failure
+
+    return default_csrf_failure(request, reason=reason)

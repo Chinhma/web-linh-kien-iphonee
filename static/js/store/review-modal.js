@@ -1,6 +1,6 @@
 // Modal viết / sửa đánh giá: chọn sao (kèm chữ), đếm ký tự, thêm ảnh/video (chọn nhiều, kéo thả, xem trước, bỏ từng tệp),
 // kiểm tra tệp ngay ở trình duyệt, gửi bằng XHR để có thanh tiến trình. Server vẫn kiểm tra lại toàn bộ.
-import { getCookie } from '../core/api.js';
+import { getCsrfToken } from '../core/api.js?v=2';
 import { closeModal, openLoginModal, openModal } from '../core/modal.js';
 import { toast } from '../core/toast.js';
 import { escapeHtml, refreshIcons } from '../core/utils.js';
@@ -247,7 +247,7 @@ if (modal) {
     };
     xhr.open('POST', form.action);
     xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
-    xhr.setRequestHeader('X-CSRFToken', getCookie('csrftoken'));
+    xhr.setRequestHeader('X-CSRFToken', getCsrfToken());
     xhr.setRequestHeader('Accept', 'application/json');
     xhr.send(body);
   });

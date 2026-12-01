@@ -1,7 +1,7 @@
 // Widget iParts AI Assistant: mở/đóng, gửi câu hỏi, nạp lại lịch sử, gợi ý câu hỏi.
 import { openLoginModal } from '../core/modal.js';
 import { refreshIcons } from '../core/utils.js';
-import { loadHistory, resetConversation, sendMessage } from './api.js';
+import { loadHistory, resetConversation, sendMessage } from './api.js?v=2';
 import { botBubble, userBubble } from './render.js?v=3';
 
 const STORE_KEY = 'iparts_chat';
@@ -63,6 +63,16 @@ async function ensureLoaded() {
   }
 }
 
+// Thông báo lỗi dễ hiểu theo mã HTTP (403 = thiếu/hết hạn CSRF, 429 = gửi quá nhanh, 5xx = server lỗi).
+function chatErrorMessage(err) {
+  const status = err?.status;
+  if (status === 403) return 'Phiên làm việc đã hết hạn, vui lòng tải lại trang.';
+  if (status === 429) return 'Bạn gửi quá nhanh, thử lại sau ít giây.';
+  if (status >= 500 && err?.data?.code !== 'CHATBOT_DISABLED') return 'Trợ lý đang bận, vui lòng thử lại sau ít phút.';
+  if (!status) return 'Không thể kết nối iParts AI Assistant lúc này, vui lòng kiểm tra mạng và thử lại.';
+  return err?.data?.message || 'Không thể kết nối iParts AI Assistant lúc này, vui lòng thử lại.';
+}
+
 async function ask(text) {
   const message = (text || '').trim();
   if (!message || state.busy || !state.enabled) return;
@@ -82,7 +92,8 @@ async function ask(text) {
     box.appendChild(botBubble(res.data, { isGuest, onSuggestion: ask }));
     if ($('chat-window').hidden) $('chat-unread').hidden = false;
   } catch (err) {
-    const msg = err?.data?.message || 'Không thể kết nối iParts AI Assistant lúc này, vui lòng thử lại.';
+    console.error('[chatbot] gửi tin nhắn thất bại', err?.status, err?.data || err);
+    const msg = chatErrorMessage(err);
     box.appendChild(botBubble({ reply: msg }, { isGuest }));
     if (err?.data?.code === 'CHATBOT_DISABLED') { state.enabled = false; setStatus(false); }
   } finally {

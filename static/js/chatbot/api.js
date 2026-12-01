@@ -1,5 +1,5 @@
 // API của iParts AI Assistant – gọi backend Django (KHÔNG gọi Gemini trực tiếp từ trình duyệt).
-import { apiFetch } from '../core/api.js';
+import { apiFetch } from '../core/api.js?v=2';
 
 export const sendMessage = (message, conversationId) =>
   apiFetch('/api/chatbot/message/', { method: 'POST', body: { message, conversation_id: conversationId }, silent: true });
