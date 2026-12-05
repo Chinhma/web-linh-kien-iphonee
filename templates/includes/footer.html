@@ -4,6 +4,13 @@
     <div class="lg:col-span-1">
       <img src="{% static 'images/brand/logo-horizontal-white.svg' %}?v=2" alt="{{ store.store_name }}" class="h-9 w-auto">
       <p class="mt-4 text-sm leading-relaxed text-slate-400">{{ store.about_short }}</p>
+      <div class="mt-5 hidden lg:flex items-center gap-3" data-footer-qr>
+        <img src="{% static 'images/brand/qr-iparts-store.png' %}?v=1" alt="Mã QR truy cập iParts Store" width="96" height="96" loading="lazy" class="h-24 w-24 rounded-lg bg-white p-1.5 shadow">
+        <div>
+          <p class="text-sm font-semibold text-white">Quét để mở trên điện thoại</p>
+          <p class="text-xs text-slate-400">Truy cập nhanh iParts Store</p>
+        </div>
+      </div>
     </div>
     <div data-accordion class="border-b border-white/10 pb-4 sm:border-0 sm:pb-0">
       <button type="button" data-accordion-trigger class="flex w-full items-center justify-between text-left font-semibold text-white max-sm:min-h-[44px] sm:pointer-events-none" aria-expanded="false">Sản phẩm <i data-lucide="chevron-down" data-accordion-icon class="h-4 w-4 transition sm:hidden"></i></button>
