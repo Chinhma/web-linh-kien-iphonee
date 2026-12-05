@@ -16,7 +16,7 @@ from products.services import resolve_category, resolve_iphone_model
 from . import fallback, gemini_client, guard, tools
 
 logger = logging.getLogger('iparts')
-HISTORY_LIMIT = 10
+HISTORY_LIMIT = 6  # Ít lịch sử hơn -> Gemini xử lý nhanh hơn (vẫn đủ nhớ ngữ cảnh gần)
 MAX_MESSAGE_LENGTH = 1000
 
 
@@ -103,6 +103,21 @@ def _context_model(history: list[dict], message: str):
     return (resolved['model'].name if resolved['model'] else ''), resolved
 
 
+def prefetch_store_data(message: str, context_model: str, category, user=None) -> list[dict]:
+    """Tra DB trước khi gọi Gemini (câu hỏi cần dữ liệu cửa hàng) để chỉ cần 1 lần gọi AI.
+
+    Chỉ tra khi nhận ra được dòng máy hoặc loại linh kiện; không có kết quả -> trả [] để Gemini tự gọi công cụ.
+    """
+    if not context_model:  # Chưa biết dòng máy -> để Gemini hỏi lại khách cho chính xác
+        return []
+    query = f"{category.name} {context_model}" if category else context_model
+    args = {'query': query}
+    result = tools.run_tool('search_products', args, user=user)
+    if not (isinstance(result, dict) and result.get('found')):
+        return []
+    return [{'name': 'search_products', 'args': args, 'result': result, 'prefetched': True}]
+
+
 def _suggestions(result: dict, meta: dict, resolved: dict | None = None) -> list[str]:
     """Gợi ý câu hỏi tiếp theo theo đúng ngữ cảnh câu trả lời (không cố định)."""
     model = meta.get('iphone_model', '')
@@ -168,9 +183,11 @@ def handle_message(request, message: str, conversation_id=None) -> dict:
         else:
             if not gemini_client.is_configured():
                 raise gemini_client.GeminiUnavailable('not_configured')
+            needs_data = guard.needs_store_data(message)
+            prefetched = prefetch_store_data(message, context_model, category, user=user) if needs_data else []
             try:
                 result = gemini_client.generate_reply(build_system_prompt(), history, user=user,
-                                                      force_tools=guard.needs_store_data(message))
+                                                      force_tools=needs_data, prefetched=prefetched)
             except gemini_client.PriceMismatch as exc:
                 # AI vẫn viết sai giá -> trả lời bằng dữ liệu tool, không dùng chữ của AI
                 result = fallback.from_tool_results(exc.state['tool_results'], message, user=user)
