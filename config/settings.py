@@ -198,6 +198,13 @@ if not GOOGLE_OAUTH_CONFIGURED:
 GEMINI_API_KEY = env('GEMINI_API_KEY')
 GEMINI_MODEL = env('GEMINI_MODEL', 'gemini-3.8-flash')
 GEMINI_TIMEOUT_SECONDS = int(env('GEMINI_TIMEOUT_SECONDS', '20') or 20)
+# Tăng tốc chatbot (gói free): thử lần lượt các model miễn phí, mỗi model có hạn mức riêng.
+# Model bị 429 (hết lượt/phút) hoặc không tồn tại sẽ tạm bỏ qua rồi chuyển sang model kế tiếp ngay.
+GEMINI_MODELS = env_list('GEMINI_MODELS', 'gemini-3.1-flash-lite,gemini-3.5-flash,gemini-2.5-flash-lite,gemini-2.5-flash')
+GEMINI_THINKING_LEVEL = env('GEMINI_THINKING_LEVEL', 'minimal')  # Model Gemini 3: suy nghĩ tối thiểu -> nhanh
+GEMINI_CALL_TIMEOUT_SECONDS = int(env('GEMINI_CALL_TIMEOUT_SECONDS', '12') or 12)  # Mỗi lần gọi
+GEMINI_TOTAL_BUDGET_SECONDS = int(env('GEMINI_TOTAL_BUDGET_SECONDS', '25') or 25)  # Cả câu trả lời
+GEMINI_MAX_OUTPUT_TOKENS = int(env('GEMINI_MAX_OUTPUT_TOKENS', '1024') or 1024)
 
 # ---- Thanh toán ----
 VNPAY_TMN_CODE = env('VNPAY_TMN_CODE')
