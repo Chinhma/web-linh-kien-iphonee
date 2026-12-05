@@ -129,10 +129,14 @@ class FakeClient:
     def __init__(self, steps):
         self.steps = list(steps)
         self.configs = []
+        self.model_names = []
+        self.contents = []
         self.models = self
 
     def generate_content(self, model, contents, config):
         self.configs.append(config)
+        self.model_names.append(model)
+        self.contents.append(list(contents))
         step = self.steps.pop(0)
         if isinstance(step, Exception):
             raise step
@@ -166,15 +170,46 @@ class SmartChatbotTests(TestCase):
         return str(config.tool_config.function_calling_config.mode)
 
     def test_price_question_returns_db_price(self):
+        # Backend đã tra DB sẵn -> chỉ cần 1 lần gọi Gemini (nhanh hơn), giá vẫn lấy từ DB
         data, fake = self.ask('Pin iPhone 13 Pro giá bao nhiêu?', [
-            tool_step('search_products', query='pin iphone 13 pro'),
             text_step('Pin iPhone 13 Pro bên mình giá **500.000đ**, còn hàng nhé.'),
         ])
         self.assertIn('500.000đ', data['reply'])
         self.assertEqual(data['mode'], 'ai')
         self.assertEqual(data['products'][0]['id'], self.pin13.pk)
-        self.assertIn('ANY', self.mode_of(fake.configs[0]))  # Loại A -> bắt buộc gọi tool ở lượt đầu
+        self.assertEqual(len(fake.configs), 1)
+        self.assertIn('AUTO', self.mode_of(fake.configs[0]))
+        sent = fake.contents[0][-1].parts[0].text
+        self.assertIn('DỮ LIỆU CỬA HÀNG', sent)
+        self.assertIn('500000', sent)
+        self.assertNotIn('123456', sent)  # Không gửi giá nhập cho AI
+        self.assertNotIn('DỮ LIỆU CỬA HÀNG', ChatMessage.objects.filter(role='user').last().content)
+
+    def test_price_question_without_model_forces_tool(self):
+        # Chưa rõ dòng máy -> không tra sẵn, lượt đầu bắt buộc gọi tool như cũ
+        data, fake = self.ask('Pin nào đang giảm giá?', [
+            tool_step('search_products', query='pin'),
+            text_step('Bên mình có Pin iPhone 13 Pro giá **500.000đ** nhé.'),
+        ])
+        self.assertIn('ANY', self.mode_of(fake.configs[0]))
         self.assertIn('AUTO', self.mode_of(fake.configs[1]))
+        self.assertEqual(data['mode'], 'ai')
+
+    @override_settings(GEMINI_MODELS=['model-a', 'model-b'], GEMINI_MODEL='model-a')
+    def test_rate_limited_model_switches_to_next_model(self):
+        from google.genai import errors
+
+        quota = errors.ClientError.__new__(errors.ClientError)
+        quota.code, quota.message = 429, 'quota'
+        data, fake = self.ask('Pin iPhone 13 Pro giá bao nhiêu?', [
+            quota, text_step('Pin iPhone 13 Pro giá **500.000đ** bạn nhé.'),
+        ])
+        self.assertEqual(fake.model_names, ['model-a', 'model-b'])
+        self.assertEqual(data['mode'], 'ai')
+        self.assertIn('500.000đ', data['reply'])
+        # Lần sau bỏ qua model đang bị giới hạn -> gọi thẳng model-b
+        _, fake2 = self.ask('Pin iPhone 11 giá bao nhiêu?', [text_step('Pin iPhone 11 giá **390.000đ**.')])
+        self.assertEqual(fake2.model_names, ['model-b'])
 
     def test_unknown_product_says_not_available(self):
         result = tools.search_products(query='màn hình iPhone 15 Ultra')
