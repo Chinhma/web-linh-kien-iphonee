@@ -52,8 +52,8 @@ def home(request):
     })
 
 
-def _listing(request, template_ctx: dict, base_qs=None):
-    qs, applied, sort, search = filter_products(request.GET, base_qs)
+def _listing(request, template_ctx: dict, base_qs=None, default_sort=None):
+    qs, applied, sort, search = filter_products(request.GET, base_qs, default_sort=default_sort)
     page = Paginator(qs, PER_PAGE).get_page(request.GET.get('page'))
     no_result_help = {}
     if search and search.original and not page.paginator.count:  # 0 kết quả -> khối gợi ý
@@ -88,8 +88,10 @@ def product_list(request):
 
 
 def sale_list(request):
+    base_qs = on_sale_products()
     return _listing(request, {'page_title': 'Sản phẩm đang khuyến mãi', 'breadcrumbs': [('Khuyến mãi', None)],
-                              'fixed_on_sale': True}, base_qs=on_sale_products())
+                              'fixed_on_sale': True, 'is_sale_page': True, 'sale_total': base_qs.count()},
+                    base_qs=base_qs, default_sort='discount')
 
 
 def new_list(request):
@@ -249,7 +251,6 @@ def api_product_variant(request, pk):
         'discount_percent': sel['discount_percent'], 'stock_status': sel['stock_status'], 'sku': sel['sku'],
         'image': sel['image'], 'query': sel['query'], 'notice': sel['notice'], 'summary': sel['summary'],
         'panel_html': render_to_string('store/_purchase_panel.html', ctx, request),
-        'bar_html': render_to_string('store/_buy_bar.html', ctx, request),
     })
 
 

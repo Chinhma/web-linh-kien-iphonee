@@ -1,6 +1,8 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block title %}Thanh toán{% endblock %}
+{# Đã có thanh "Đặt hàng" dính đáy riêng -> tắt thanh điều hướng điện thoại #}
+{% block mobile_bottom_nav %}{% endblock %}
 
 {% block content %}
 <div class="container-x py-6">

@@ -1,6 +1,7 @@
 """Truy vấn đọc cho sản phẩm: danh sách có lọc, tra cứu tương thích. Tránh N+1 bằng select/prefetch."""
 
-from django.db.models import Case, IntegerField, Prefetch, Q, Value, When
+from django.core.cache import cache
+from django.db.models import Case, F, IntegerField, Prefetch, Q, Value, When
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
@@ -16,6 +17,7 @@ SORT_OPTIONS = {
     'best_selling': 'Bán chạy',
     'rating': 'Đánh giá cao',
     'name': 'Tên A–Z',
+    'discount': 'Giảm nhiều nhất',
 }
 RELEVANCE_LABEL = 'Phù hợp nhất'  # chỉ có khi đang tìm theo từ khóa
 
@@ -37,7 +39,9 @@ def public_products():
 
 def annotate_effective_price(qs):
     now = timezone.now()
-    on_sale = (Q(sale_price__isnull=False) & (Q(sale_start__isnull=True) | Q(sale_start__lte=now))
+    # Giống Product.is_on_sale: có giá KM, NHỎ HƠN giá gốc (KM = giá gốc không tính là giảm) và còn trong thời gian KM
+    on_sale = (Q(sale_price__isnull=False) & Q(sale_price__lt=F('price'))
+               & (Q(sale_start__isnull=True) | Q(sale_start__lte=now))
                & (Q(sale_end__isnull=True) | Q(sale_end__gte=now)))
     return qs.annotate(
         eff_price=Case(When(on_sale, then='sale_price'), default='price', output_field=IntegerField()),
@@ -59,7 +63,7 @@ def search_filter(q: str) -> Q:
     return Q(name__icontains=q) | Q(sku__icontains=q) | Q(short_description__icontains=q) | query_q(q)
 
 
-def filter_products(params, base_qs=None):
+def filter_products(params, base_qs=None, default_sort=None):
     """Áp dụng bộ lọc từ tham số URL. Tham số không hợp lệ bị bỏ qua (không gây lỗi 500).
 
     Trả về (queryset, bộ lọc đang áp dụng, cách sắp xếp, SearchResult | None).
@@ -110,8 +114,13 @@ def filter_products(params, base_qs=None):
     if params.get('on_sale') == '1':
         qs = qs.filter(on_sale_flag=1)
         applied.append(('on_sale', None, 'Đang giảm giá'))
-    sort = params.get('sort') if params.get('sort') in SORT_OPTIONS else ('relevance' if search else 'newest')
+    sort = params.get('sort') if params.get('sort') in SORT_OPTIONS else ('relevance' if search else (default_sort or 'newest'))
+    if sort == 'discount':  # % giảm = (giá gốc - giá bán) / giá gốc, tính bằng phần vạn cho đủ chính xác
+        qs = qs.annotate(discount_rank=Case(
+            When(on_sale_flag=1, price__gt=0, then=(F('price') - F('eff_price')) * 10000 / F('price')),
+            default=Value(0), output_field=IntegerField()))
     ordering = {
+        'discount': ['-discount_rank', '-sold_count'],
         'relevance': RELEVANCE_ORDER,
         'newest': ['-created_at'], 'price_asc': ['eff_price'], 'price_desc': ['-eff_price'],
         'best_selling': ['-sold_count', '-created_at'], 'rating': ['-rating_avg', '-rating_count'], 'name': ['name'],
@@ -150,6 +159,19 @@ def iphone_models_grouped():
         group = groups.setdefault(model.series, {'series': model.series, 'label': model.series_label, 'models': []})
         group['models'].append(model)
     return list(groups.values())
+
+
+NAV_IPHONE_CACHE_KEY = 'nav:iphone-groups:v1'
+
+
+def nav_iphone_groups():
+    """Các đời iPhone cho bảng "Danh mục" trên thanh điều hướng điện thoại. Cache 1 giờ, xoá khi sửa IPhoneModel."""
+    groups = cache.get(NAV_IPHONE_CACHE_KEY)
+    if groups is None:
+        groups = [{'label': g['label'], 'models': [{'name': m.name, 'slug': m.slug} for m in g['models']]}
+                  for g in iphone_models_grouped()]
+        cache.set(NAV_IPHONE_CACHE_KEY, groups, 3600)
+    return groups
 
 
 def product_compatibility_for(product: Product, iphone: IPhoneModel) -> tuple[str, str]:

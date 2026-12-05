@@ -1,6 +1,8 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block title %}Giỏ hàng{% endblock %}
+{# Giỏ có hàng đã có thanh "Thanh toán" dính đáy riêng -> tắt thanh điều hướng; giỏ trống thì vẫn hiện #}
+{% block mobile_bottom_nav %}{% if not summary.lines %}{{ block.super }}{% endif %}{% endblock %}
 
 {% block content %}
 <div class="container-x py-6">

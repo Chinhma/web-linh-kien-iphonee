@@ -163,12 +163,6 @@
 </div>
 
 {% if review_item %}{% include 'includes/review_modal.html' %}{% endif %}
-{% if not is_admin_user %}
-  <div class="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-white/95 pb-safe shadow-[0_-4px_16px_rgba(15,23,42,.08)] backdrop-blur" data-buy-bar data-bottom-bar>
-    {% include 'store/_buy_bar.html' %}
-  </div>
-  <div class="h-20 max-lg:hidden" aria-hidden="true"></div>
-{% endif %}
 
 {# Lightbox #}
 <div id="lightbox" data-modal hidden class="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/90 p-4" role="dialog" aria-label="Xem ảnh">
@@ -179,6 +173,6 @@
 </div>
 {% endblock %}
 
-{% block scripts %}<script type="module" src="{% static 'js/store/product-detail.js' %}?v=6"></script>
+{% block scripts %}<script type="module" src="{% static 'js/store/product-detail.js' %}?v=7"></script>
 <script type="module" src="{% static 'js/store/reviews.js' %}?v=1"></script>
 {% if review_item %}<script type="module" src="{% static 'js/store/review-modal.js' %}?v=4"></script>{% endif %}{% endblock %}

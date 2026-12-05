@@ -54,7 +54,8 @@ class VariantMatrixTests(TestCase):
         self.assertNotIn('Chỉ từ', html)
         self.assertIn('Màn Apple tháo máy', html)  # mô tả loại màn đang chọn
         self.assertIn(f'data-variant-id="{self.zin_w.pk}"', html)
-        self.assertIn('Màn zin bóc máy · Trắng · BH 12 tháng miễn phí', html)  # thanh mua ở đáy
+        self.assertEqual(sel['summary'], 'Màn zin bóc máy · Trắng · BH 12 tháng miễn phí')
+        self.assertNotIn('data-buy-bar', html)  # đã bỏ thanh mua dính đáy (dùng nút trong khối chọn mua)
         self.assertNotIn('Chọn gói dịch vụ bảo hành', html)
 
     # ---- Thẻ loại màn: giá theo màu đang chọn; thẻ màu: giá theo loại đang chọn; GX hết sạch -> mờ
@@ -73,7 +74,8 @@ class VariantMatrixTests(TestCase):
         d = self.api('?loai=man-zin-boc-may&mau=den')
         self.assertEqual((d['price'], d['variant_id'], d['query']), (1200000, self.zin_b.pk, '?loai=man-zin-boc-may&mau=den'))
         self.assertIn('data-variant-link', d['panel_html'])
-        self.assertIn(f'data-variant-id="{self.zin_b.pk}"', d['bar_html'])
+        self.assertIn(f'data-variant-id="{self.zin_b.pk}"', d['panel_html'])
+        self.assertNotIn('bar_html', d)
         self.assertIn(WARRANTY_LABEL, d['panel_html'])
 
     # ---- Chọn tổ hợp hết hàng: tự chuyển sang màu còn hàng gần nhất + thông báo

@@ -17,6 +17,14 @@
         {% endif %}
       </div>
     </section>
+  {% elif is_sale_page %}
+    <section class="mb-6 flex items-center gap-4 overflow-hidden rounded-card bg-gradient-to-r from-primary to-rose-500 p-5 text-white shadow-card md:p-6" data-sale-banner>
+      <span class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15"><i data-lucide="ticket-percent" class="h-8 w-8"></i></span>
+      <div class="min-w-0">
+        <h1 class="text-2xl font-bold text-white md:text-3xl">Ưu đãi hôm nay</h1>
+        <p class="mt-0.5 text-sm text-white/90">{% if sale_total %}<strong class="text-white">{{ sale_total }}</strong> sản phẩm đang giảm giá, ưu tiên giảm nhiều nhất{% else %}Chưa có sản phẩm giảm giá, quay lại sau nhé!{% endif %}</p>
+      </div>
+    </section>
   {% else %}
     <h1 class="mb-6 text-2xl md:text-3xl">{{ page_title }}</h1>
   {% endif %}
@@ -66,6 +74,9 @@
           {% for product in products %}{% include 'includes/product_card.html' %}{% endfor %}
         </div>
         {% include 'includes/components/pagination.html' %}
+      {% elif is_sale_page and not sale_total %}
+        {% url 'products:list' as all_url %}
+        {% include 'includes/components/empty_state.html' with icon='ticket-percent' title='Hiện chưa có sản phẩm nào đang giảm giá' description='Các chương trình ưu đãi mới sẽ được cập nhật thường xuyên. Bạn xem tạm các sản phẩm khác nhé!' action_url=all_url action_text='Xem tất cả sản phẩm' %}
       {% elif search and search.original %}
         <div class="card px-6 py-10 text-center" data-search-empty>
           <span class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-primary-light text-primary"><i data-lucide="search-x" class="h-8 w-8"></i></span>

@@ -63,9 +63,8 @@ if (location.hash === '#tab-reviews' || location.hash === '#danh-gia' || new URL
 
 // ---------- Chọn LOẠI MÀN / MÀU: "load lại một nhịp" ----------
 // Bấm 1 ô -> loading ngắn ở khối giá + ảnh, khoá các ô -> gọi API (server tính giá) -> thay khối chọn mua,
-// thanh mua ở đáy, ảnh -> cập nhật URL ?loai=&mau= (F5 / gửi link vẫn đúng tổ hợp, nút Back quay lại tổ hợp trước).
+// ảnh -> cập nhật URL ?loai=&mau= (F5 / gửi link vẫn đúng tổ hợp, nút Back quay lại tổ hợp trước).
 const panel = document.querySelector('[data-purchase-panel]');
-const buyBar = document.querySelector('[data-buy-bar]');
 const imageLoading = document.querySelector('[data-image-loading]');
 const MIN_LOADING_MS = 350;
 
@@ -91,7 +90,6 @@ function setLoading(on) {
   panel.setAttribute('aria-busy', String(on));
   panel.querySelectorAll('[data-loading-zone]').forEach((z) => z.classList.toggle('animate-pulse', on));
   panel.querySelectorAll('[data-variant-picker]').forEach((z) => z.classList.toggle('opacity-60', on));
-  buyBar?.classList.toggle('opacity-60', on);
   if (imageLoading) {
     imageLoading.classList.toggle('hidden', !on);
     imageLoading.classList.toggle('flex', on);
@@ -111,7 +109,6 @@ async function loadVariant(query, { push = true } = {}) {
     ]);
     const d = res.data;
     panel.innerHTML = d.panel_html;
-    if (buyBar) buyBar.innerHTML = d.bar_html;
     const qtyInput = document.getElementById('detail-qty');
     if (qtyInput && qty) qtyInput.value = Math.min(Number(qty), Number(qtyInput.max) || 1);
     bindStepper(panel);

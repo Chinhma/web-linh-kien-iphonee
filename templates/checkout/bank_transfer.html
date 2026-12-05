@@ -1,6 +1,8 @@
 {% extends 'base.html' %}
 {% load static %}
 {% block title %}Thanh toán chuyển khoản đơn {{ order.code }}{% endblock %}
+{# Trang đang chờ chuyển khoản: tắt thanh điều hướng để khách tập trung quét QR #}
+{% block mobile_bottom_nav %}{% endblock %}
 
 {% block content %}
 <div class="container-x max-w-5xl py-6" data-bank-transfer data-status-url="{{ status_url }}" data-state="{{ state }}"
