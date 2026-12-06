@@ -108,7 +108,7 @@ Trang có thanh dính đáy riêng (giỏ hàng, thanh toán, chuyển khoản) 
     <ul class="space-y-2">
       {% if store.hotline %}
         <li><a href="tel:{{ store.hotline }}" class="flex min-h-[56px] items-center gap-3 rounded-card border border-border px-3 py-2 hover:bg-slate-50">
-          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-green-600 text-white"><i data-lucide="phone" class="h-5 w-5"></i></span>
+          {% include 'includes/components/contact_icons/phone.html' with cls='h-10 w-10 shrink-0' %}
           <span class="min-w-0"><span class="block font-semibold">Gọi hotline</span><span class="block text-[13px] text-muted">{{ store.hotline_display }}</span></span>
         </a></li>
       {% endif %}
@@ -131,9 +131,9 @@ Trang có thanh dính đáy riêng (giỏ hàng, thanh toán, chuyển khoản) 
         </a></li>
       {% endif %}
       {% if store.email %}
-        <li><a href="mailto:{{ store.email }}" class="flex min-h-[56px] items-center gap-3 rounded-card border border-border px-3 py-2 hover:bg-slate-50">
-          <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-500 text-white"><i data-lucide="mail" class="h-5 w-5"></i></span>
-          <span class="min-w-0"><span class="block font-semibold">Email</span><span class="block truncate text-[13px] text-muted">{{ store.email }}</span></span>
+        <li><a href="mailto:{{ store.email }}?subject={{ 'Hỏi về linh kiện iPhone'|urlencode }}" class="flex min-h-[56px] items-center gap-3 rounded-card border border-border px-3 py-2 hover:bg-slate-50">
+          {% include 'includes/components/contact_icons/gmail.html' with cls='h-10 w-10 shrink-0 rounded-full ring-1 ring-border' %}
+          <span class="min-w-0"><span class="block font-semibold">Gmail</span><span class="block truncate text-[13px] text-muted">{{ store.email }}</span></span>
         </a></li>
       {% endif %}
       <li><button type="button" class="flex min-h-[56px] w-full items-center gap-3 rounded-card border border-border px-3 py-2 text-left hover:bg-slate-50" data-open-chat data-drawer-close>
