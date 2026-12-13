@@ -392,6 +392,42 @@ def _integration_checks():
     ]
 
 
+TEST_EMAIL_MAX_PER_HOUR = 5
+
+
+@superuser_required
+@require_POST
+def send_test_email(request):
+    """Gửi 1 email thử tới email của chính Super Admin đang đăng nhập (kiểm tra SMTP). Tối đa 5 lần/giờ."""
+    import logging
+    from django.core.cache import cache
+    from django.core.mail import EmailMultiAlternatives
+
+    key = f'test-email:{request.user.pk}'
+    count = cache.get(key, 0)
+    if count >= TEST_EMAIL_MAX_PER_HOUR:
+        messages.error(request, 'Đã gửi thử quá 5 lần trong 1 giờ, vui lòng thử lại sau.')
+        return redirect('dashboard:system_info')
+    cache.set(key, count + 1, 3600)
+    if not request.user.email:
+        messages.error(request, 'Tài khoản của bạn chưa có email.')
+        return redirect('dashboard:system_info')
+    body = (f'Xin chào {request.user.display_name},\n\n'
+            f'Đây là email thử từ trang quản trị iParts Store lúc {timezone.localtime():%H:%M %d/%m/%Y}. '
+            'Nếu bạn nhận được email này, cấu hình SMTP đã hoạt động.')
+    try:
+        msg = EmailMultiAlternatives('[iParts Store] Email thử cấu hình SMTP', body, None, [request.user.email])
+        msg.send(fail_silently=False)
+    except Exception as exc:  # noqa: BLE001 – báo lỗi rút gọn, KHÔNG in mật khẩu / cấu hình
+        logging.getLogger('iparts').exception('Gửi email thử thất bại')
+        messages.error(request, f'Gửi email thử thất bại: {type(exc).__name__}. Kiểm tra lại EMAIL_HOST_USER, '
+                                'Mật khẩu ứng dụng và EMAIL_BACKEND trong .env.')
+        return redirect('dashboard:system_info')
+    note = '' if 'smtp' in settings.EMAIL_BACKEND else ' (EMAIL_BACKEND không phải SMTP nên email chỉ in ra log, chưa gửi thật)'
+    messages.success(request, f'Đã gửi email thử tới {request.user.email}{note}.')
+    return redirect('dashboard:system_info')
+
+
 @staff_required
 def system_info(request):
     """Trạng thái cấu hình (KHÔNG hiển thị giá trị key)."""

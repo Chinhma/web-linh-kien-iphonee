@@ -1,0 +1,21 @@
+{% extends 'accounts/_auth_base.html' %}
+{% load static %}
+{% block title %}Đặt mật khẩu mới{% endblock %}
+{% block auth_content %}
+{% include 'accounts/password_reset/_stepper.html' with steps=reset_steps %}
+<h1 class="text-2xl">Đặt mật khẩu mới</h1>
+<p class="mt-1 text-sm text-muted">Tài khoản <strong class="text-text">{{ masked_email }}</strong>.{% if not has_password %} Tài khoản đăng nhập bằng Google, đặt mật khẩu để có thể đăng nhập bằng email.{% endif %}</p>
+{% if form.non_field_errors %}<div class="mt-4 rounded-xl bg-red-50 p-3 text-sm text-danger" role="alert">{{ form.non_field_errors|join:' ' }}</div>{% endif %}
+<form method="post" class="mt-6 space-y-4" data-once novalidate>
+  {% csrf_token %}
+  <div>
+    {% include 'includes/components/field.html' with field=form.new_password1 password=True hide_help=True label='Mật khẩu mới' %}
+    <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"><div data-strength-bar class="h-full w-0 rounded-full transition-all"></div></div>
+    <p class="form-hint" data-strength-label>Tối thiểu 8 ký tự, có cả chữ và số.</p>
+  </div>
+  {% include 'includes/components/field.html' with field=form.new_password2 password=True label='Nhập lại mật khẩu mới' %}
+  <button type="submit" class="btn-primary btn-lg w-full">Lưu mật khẩu mới</button>
+</form>
+<p class="mt-6 text-center text-sm"><a href="{% url 'accounts:login' %}" class="link hit-area">Về đăng nhập</a></p>
+{% endblock %}
+{% block scripts %}<script type="module" src="{% static 'js/store/password-strength.js' %}"></script>{% endblock %}

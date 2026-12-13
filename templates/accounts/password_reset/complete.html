@@ -1,0 +1,11 @@
+{% extends 'accounts/_auth_base.html' %}
+{% block title %}Đặt lại mật khẩu thành công{% endblock %}
+{% block auth_content %}
+{% include 'accounts/password_reset/_stepper.html' with steps=reset_steps %}
+<div class="text-center" data-reset-complete>
+  <span class="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-green-50 text-success"><i data-lucide="check-circle-2" class="h-9 w-9"></i></span>
+  <h1 class="mt-4 text-2xl">Đặt lại mật khẩu thành công</h1>
+  <p class="mt-2 text-sm text-muted">Mật khẩu mới đã được lưu. Các phiên đăng nhập cũ trên thiết bị khác đã được đăng xuất. Hãy đăng nhập lại bằng mật khẩu mới.</p>
+  <a href="{% url 'accounts:login' %}{% if done_email %}?email={{ done_email|urlencode }}{% endif %}" class="btn-primary btn-lg mt-6 w-full">Đăng nhập ngay</a>
+</div>
+{% endblock %}

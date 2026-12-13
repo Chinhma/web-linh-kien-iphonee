@@ -118,6 +118,7 @@ urlpatterns = [
     path('tai-khoan-admin/<int:pk>/', system.admin_account_action, name='admin_account_action'),
     path('cai-dat/', system.store_settings, name='store_settings'),
     path('he-thong/', system.system_info, name='system_info'),
+    path('he-thong/gui-email-thu/', system.send_test_email, name='send_test_email'),
     path('ho-so/', extra.profile, name='profile'),
     path('api/san-pham/', extra.api_product_suggest, name='api_product_suggest'),
     path('api/bat-tat/<slug:model>/<int:pk>/', extra.toggle_field, name='toggle_field'),

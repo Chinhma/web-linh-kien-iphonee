@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 
-from .models import Address, CustomerProfile, User
+from .models import Address, CustomerProfile, PasswordResetOTP, User
 
 
 class CustomerProfileInline(admin.StackedInline):
@@ -35,3 +35,20 @@ class UserAdmin(BaseUserAdmin):
         if request.user.is_superuser:
             return ['last_login', 'date_joined']
         return ['last_login', 'date_joined', 'is_staff', 'is_superuser', 'groups', 'user_permissions']
+
+
+@admin.register(PasswordResetOTP)
+class PasswordResetOTPAdmin(admin.ModelAdmin):
+    """Chỉ đọc, không hiển thị hash."""
+
+    list_display = ['id', 'email', 'user', 'created_at', 'expires_at', 'attempts', 'verified_at', 'used_at', 'invalidated_at', 'ip_address']
+    list_filter = ['created_at']
+    search_fields = ['email', 'user__email']
+    fields = ['user', 'email', 'attempts', 'created_at', 'expires_at', 'verified_at', 'used_at', 'invalidated_at', 'ip_address', 'user_agent']
+    readonly_fields = fields
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

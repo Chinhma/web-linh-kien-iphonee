@@ -27,7 +27,7 @@
         <form method="post" action="{% url 'dashboard:customer_toggle_active' customer.pk %}" data-confirm="{% if customer.is_active %}Khóa tài khoản này? Khách sẽ bị đăng xuất khỏi mọi thiết bị.{% else %}Mở khóa tài khoản này?{% endif %}" data-confirm-danger="{{ customer.is_active|yesno:'1,0' }}">
           {% csrf_token %}<button class="{% if customer.is_active %}btn-danger{% else %}btn-success{% endif %} btn-sm">{% if customer.is_active %}Khóa tài khoản{% else %}Mở khóa{% endif %}</button>
         </form>
-        <form method="post" action="{% url 'dashboard:customer_send_reset' customer.pk %}" data-confirm="Gửi email đặt lại mật khẩu cho khách?" data-confirm-danger="0">{% csrf_token %}<button class="btn-secondary btn-sm">Gửi email đặt lại mật khẩu</button></form>
+        <form method="post" action="{% url 'dashboard:customer_send_reset' customer.pk %}" data-confirm="Gửi mã OTP đặt lại mật khẩu tới email của khách?" data-confirm-danger="0">{% csrf_token %}<button class="btn-secondary btn-sm">Gửi email đặt lại mật khẩu</button></form>
       </div>
     </section>
     <section class="card p-5">

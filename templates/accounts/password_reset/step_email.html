@@ -1,0 +1,18 @@
+{% extends 'accounts/_auth_base.html' %}
+{% block title %}Quên mật khẩu{% endblock %}
+{% block auth_content %}
+{% include 'accounts/password_reset/_stepper.html' with steps=reset_steps %}
+<h1 class="text-2xl">Quên mật khẩu</h1>
+<p class="mt-1 text-sm text-muted">Nhập email đã đăng ký, chúng tôi sẽ gửi <strong class="text-text">mã xác thực 6 số</strong> để bạn đặt lại mật khẩu.</p>
+{% if user.is_authenticated and not user.is_staff %}
+  <p class="mt-4 rounded-xl bg-blue-50 p-3 text-sm text-blue-800">Bạn đang đăng nhập. Nếu còn nhớ mật khẩu hiện tại, hãy <a href="{% url 'accounts:change_password' %}" class="font-semibold underline">đổi mật khẩu trong trang tài khoản</a>.</p>
+{% endif %}
+{% if form.non_field_errors %}<div class="mt-4 rounded-xl bg-red-50 p-3 text-sm text-danger" role="alert" data-reset-error>{{ form.non_field_errors|join:' ' }}</div>{% endif %}
+<form method="post" class="mt-6 space-y-4" data-once novalidate>
+  {% csrf_token %}
+  {% include 'includes/components/field.html' with field=form.email %}
+  <button type="submit" class="btn-primary btn-lg w-full"><i data-lucide="send" class="h-4 w-4"></i>Gửi mã xác thực</button>
+</form>
+<p class="mt-6 text-center text-sm"><a href="{% url 'accounts:login' %}" class="link hit-area">← Về đăng nhập</a></p>
+<p class="mt-2 text-center text-sm text-muted">Chưa có tài khoản? <a href="{% url 'accounts:register' %}" class="link hit-area">Đăng ký</a></p>
+{% endblock %}

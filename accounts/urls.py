@@ -1,4 +1,3 @@
-from django.contrib.auth import views as auth_views
 from django.urls import path
 
 from . import views
@@ -9,12 +8,17 @@ urlpatterns = [
     path('dang-nhap/', views.login_view, name='login'),
     path('dang-ky/', views.register_view, name='register'),
     path('dang-xuat/', views.logout_view, name='logout'),
-    path('quen-mat-khau/', views.IPartsPasswordResetView.as_view(), name='password_reset'),
-    path('quen-mat-khau/da-gui/', auth_views.PasswordResetDoneView.as_view(
-        template_name='accounts/password_reset_done.html'), name='password_reset_done'),
-    path('dat-lai-mat-khau/<uidb64>/<token>/', views.IPartsPasswordResetConfirmView.as_view(), name='password_reset_confirm'),
-    path('dat-lai-mat-khau/hoan-tat/', auth_views.PasswordResetCompleteView.as_view(
-        template_name='accounts/password_reset_complete.html'), name='password_reset_complete'),
+    # Quên mật khẩu bằng mã OTP qua email (3 bước)
+    path('quen-mat-khau/', views.password_reset_request, name='password_reset'),
+    path('quen-mat-khau/xac-minh/', views.password_reset_verify, name='password_reset_verify'),
+    path('quen-mat-khau/gui-lai/', views.password_reset_resend, name='password_reset_resend'),
+    path('quen-mat-khau/doi-email/', views.password_reset_change_email, name='password_reset_change_email'),
+    path('quen-mat-khau/dat-lai/', views.password_reset_set, name='password_reset_set'),
+    path('quen-mat-khau/hoan-tat/', views.password_reset_complete, name='password_reset_complete'),
+    # Link cũ (gửi đường link) -> chuyển về bước 1
+    path('quen-mat-khau/da-gui/', views.password_reset_legacy, name='password_reset_done'),
+    path('dat-lai-mat-khau/hoan-tat/', views.password_reset_legacy),
+    path('dat-lai-mat-khau/<uidb64>/<token>/', views.password_reset_legacy, name='password_reset_confirm'),
     path('tai-khoan/', views.overview, name='overview'),
     path('tai-khoan/thong-tin/', views.profile_view, name='profile'),
     path('tai-khoan/dia-chi/', views.addresses, name='addresses'),

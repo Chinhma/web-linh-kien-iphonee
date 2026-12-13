@@ -167,9 +167,20 @@ EMAIL_PORT = int(env('EMAIL_PORT', '587') or 587)
 EMAIL_HOST_USER = env('EMAIL_HOST_USER')
 EMAIL_HOST_PASSWORD = env('EMAIL_HOST_PASSWORD')
 EMAIL_USE_TLS = env_bool('EMAIL_USE_TLS', True)
-DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL', 'iParts Store <no-reply@iparts.local>')
+EMAIL_TIMEOUT = int(env('EMAIL_TIMEOUT', '15') or 15)  # SMTP treo không làm treo worker Gunicorn
+# Gmail từ chối / đổi người gửi nếu khác tài khoản đăng nhập SMTP -> mặc định gửi bằng chính EMAIL_HOST_USER
+DEFAULT_FROM_EMAIL = env('DEFAULT_FROM_EMAIL') or (
+    f'iParts Store <{EMAIL_HOST_USER}>' if EMAIL_HOST_USER else 'iParts Store <no-reply@iparts.local>')
 SMTP_CONFIGURED = bool(EMAIL_HOST_USER and EMAIL_HOST_PASSWORD)
 PASSWORD_RESET_TIMEOUT = 3600
+
+# ---- Quên mật khẩu bằng mã OTP qua email (accounts/password_reset.py) – mọi giới hạn đếm trong CSDL ----
+PASSWORD_RESET_OTP_TTL_MINUTES = int(env('PASSWORD_RESET_OTP_TTL_MINUTES', '10') or 10)  # hạn mã
+PASSWORD_RESET_OTP_MAX_ATTEMPTS = 5          # số lần nhập sai tối đa cho 1 mã
+PASSWORD_RESET_RESEND_COOLDOWN_SECONDS = 60  # chờ giữa 2 lần gửi
+PASSWORD_RESET_MAX_PER_HOUR_EMAIL = 5        # tối đa mã / email / giờ
+PASSWORD_RESET_MAX_PER_HOUR_IP = 20          # tối đa yêu cầu / IP / giờ
+PASSWORD_RESET_SESSION_MINUTES = 10          # thời gian được phép ở bước 3 sau khi xác minh
 
 # ---- allauth / Google OAuth ----
 ACCOUNT_LOGIN_METHODS = {'email', 'username'}

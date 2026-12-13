@@ -1,0 +1,12 @@
+{# Thanh 3 bước quên mật khẩu. Biến: step (1–3; 4 = hoàn tất). Bước đã qua / đang làm tô màu primary. #}
+<ol class="mb-6 flex items-center gap-2 text-xs font-medium sm:text-sm" aria-label="Các bước đặt lại mật khẩu">
+  {% for n, label in steps %}
+    <li class="flex min-w-0 flex-1 items-center gap-2"{% if n == step %} aria-current="step"{% endif %}>
+      <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border-2 text-xs font-bold {% if n < step %}border-primary bg-primary text-white{% elif n == step %}border-primary bg-primary-light text-primary{% else %}border-border bg-white text-muted{% endif %}">
+        {% if n < step %}<i data-lucide="check" class="h-4 w-4"></i>{% else %}{{ n }}{% endif %}
+      </span>
+      <span class="truncate {% if n <= step %}text-primary{% else %}text-muted{% endif %}">{{ label }}</span>
+      {% if not forloop.last %}<span class="h-0.5 min-w-3 flex-1 rounded {% if n < step %}bg-primary{% else %}bg-border{% endif %}" aria-hidden="true"></span>{% endif %}
+    </li>
+  {% endfor %}
+</ol>

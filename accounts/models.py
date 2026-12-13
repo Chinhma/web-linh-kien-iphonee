@@ -117,3 +117,51 @@ class Address(models.Model):
             elif not Address.objects.filter(user_id=self.user_id, is_default=True).exclude(pk=self.pk).exists():
                 self.is_default = True
             super().save(*args, **kwargs)
+
+
+# ------------------------------------------------------------------ Quên mật khẩu bằng mã OTP qua email
+class PasswordResetOTP(models.Model):
+    """Mã OTP 6 số đặt lại mật khẩu. KHÔNG lưu mã / token gốc – chỉ lưu HMAC-SHA256 với SECRET_KEY."""
+
+    user = models.ForeignKey('accounts.User', verbose_name='Tài khoản', on_delete=models.CASCADE,
+                             related_name='password_reset_otps')
+    email = models.EmailField('Email lúc yêu cầu')
+    code_hash = models.CharField(max_length=128)
+    token_hash = models.CharField(max_length=128, blank=True)
+    attempts = models.PositiveSmallIntegerField('Số lần nhập sai', default=0)
+    created_at = models.DateTimeField('Tạo lúc', auto_now_add=True, db_index=True)
+    expires_at = models.DateTimeField('Hết hạn lúc')
+    verified_at = models.DateTimeField('Xác minh lúc', null=True, blank=True)
+    used_at = models.DateTimeField('Đã dùng lúc', null=True, blank=True)
+    invalidated_at = models.DateTimeField('Hủy lúc', null=True, blank=True)
+    ip_address = models.GenericIPAddressField('IP', null=True, blank=True)
+    user_agent = models.CharField('Trình duyệt', max_length=255, blank=True)
+
+    class Meta:
+        verbose_name = 'Mã OTP đặt lại mật khẩu'
+        verbose_name_plural = 'Mã OTP đặt lại mật khẩu'
+        ordering = ['-created_at']
+        indexes = [models.Index(fields=['user', '-created_at']), models.Index(fields=['ip_address', '-created_at'])]
+
+    def __str__(self):
+        return f'OTP #{self.pk} – {self.email}'
+
+
+class PasswordResetRequest(models.Model):
+    """Mỗi lượt yêu cầu gửi mã (cả email KHÔNG tồn tại) – để giới hạn theo email / IP mà không lộ email có tồn tại.
+
+    Email lưu dạng HMAC (không lưu email người lạ gõ vào).
+    """
+
+    email_hash = models.CharField(max_length=64, db_index=True)
+    ip_address = models.GenericIPAddressField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        verbose_name = 'Lượt yêu cầu mã OTP'
+        verbose_name_plural = 'Lượt yêu cầu mã OTP'
+        ordering = ['-created_at']
+        indexes = [models.Index(fields=['email_hash', '-created_at']), models.Index(fields=['ip_address', '-created_at'])]
+
+    def __str__(self):
+        return f'Yêu cầu #{self.pk} ({self.ip_address or "quản trị"})'

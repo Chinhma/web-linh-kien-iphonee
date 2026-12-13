@@ -1,0 +1,38 @@
+{% extends 'accounts/_auth_base.html' %}
+{% load static %}
+{% block title %}Nhập mã xác thực{% endblock %}
+{% block auth_content %}
+{% include 'accounts/password_reset/_stepper.html' with steps=reset_steps %}
+<h1 class="text-2xl">Nhập mã xác thực</h1>
+<p class="mt-1 text-sm text-muted">Nếu email đã đăng ký tài khoản, mã 6 số đã được gửi tới <strong class="text-text" data-masked-email>{{ masked_email }}</strong>. Mã có hiệu lực trong {{ ttl }} phút.</p>
+<p class="mt-2 flex items-start gap-1.5 text-xs text-muted"><i data-lucide="info" class="mt-0.5 h-3.5 w-3.5 shrink-0"></i><span>Không nhận được mã? Kiểm tra cả thư mục <strong>Spam/Quảng cáo</strong>.</span></p>
+
+<form method="post" class="mt-6" data-otp-form novalidate>
+  {% csrf_token %}
+  <label for="otp-code" class="form-label">Mã xác thực</label>
+  {# Không có JavaScript: 1 ô nhập 6 số. Có JavaScript: otp-input.js ẩn ô này và hiện 6 ô riêng. #}
+  <input id="otp-code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"
+         class="form-input text-center text-2xl font-bold tracking-[0.5em] {% if error %}border-danger{% endif %}" placeholder="••••••" data-otp-hidden
+         aria-describedby="{% if error %}otp-error{% endif %}" required>
+  <div class="hidden justify-between gap-2 sm:gap-3 {% if error %}otp-error{% endif %}" data-otp-boxes role="group" aria-label="Nhập 6 chữ số mã xác thực">
+    {% for i in '123456' %}
+      <input type="text" inputmode="numeric" maxlength="1" autocomplete="{% if forloop.first %}one-time-code{% else %}off{% endif %}" aria-label="Chữ số thứ {{ i }}"
+             class="otp-box h-12 w-0 min-w-0 flex-1 rounded-btn border border-border bg-white text-center text-2xl font-bold text-text outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/15 sm:h-14 sm:max-w-[3.5rem]" data-otp-digit>
+    {% endfor %}
+  </div>
+  {% if error %}<p id="otp-error" class="form-error mt-2" role="alert" data-otp-error>{{ error }}</p>{% endif %}
+  <button type="submit" class="btn-primary btn-lg mt-5 w-full" data-otp-submit>Xác nhận mã</button>
+</form>
+
+<form method="post" action="{% url 'accounts:password_reset_resend' %}" class="mt-4 text-center" data-resend-form>
+  {% csrf_token %}
+  <span class="text-sm text-muted">Chưa nhận được mã?</span>
+  <button type="submit" class="hit-area ml-1 text-sm font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted disabled:no-underline"
+          data-resend data-cooldown="{{ cooldown }}" {% if cooldown %}disabled{% endif %}>Gửi lại mã{% if cooldown %} ({{ cooldown }}s){% endif %}</button>
+</form>
+<div class="mt-6 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-sm">
+  <a href="{% url 'accounts:password_reset_change_email' %}" class="link hit-area">Đổi email khác</a>
+  <a href="{% url 'accounts:login' %}" class="link hit-area">Về đăng nhập</a>
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{% static 'js/store/otp-input.js' %}?v=1"></script>{% endblock %}

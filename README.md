@@ -97,7 +97,39 @@ npm run build   # build bản thu gọn
 Lấy key tại Google AI Studio (aistudio.google.com) → điền `GEMINI_API_KEY` → khởi động lại → kiểm tra tại **Admin → iParts AI Assistant → Kiểm tra kết nối**.
 
 ### SMTP Gmail
-Bật xác minh 2 bước → tạo **App Password** → `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`, `EMAIL_HOST_USER=<gmail>`, `EMAIL_HOST_PASSWORD=<app password>`.
+Bật xác minh 2 bước → tạo **App Password** → `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`, `EMAIL_HOST_USER=<gmail>`, `EMAIL_HOST_PASSWORD=<app password>`. Chi tiết ở mục **Quên mật khẩu bằng OTP qua email** bên dưới.
+
+### Quên mật khẩu bằng OTP qua email
+Luồng 3 bước (code: `accounts/password_reset.py`, view trong `accounts/views.py`, giao diện `templates/accounts/password_reset/`):
+
+1. **`/quen-mat-khau/`** – khách nhập email. Chỉ tài khoản **đã đăng ký và đang hoạt động** nhận mã 6 số (tài khoản tạo bằng Google, chưa có mật khẩu, cũng dùng được để đặt mật khẩu lần đầu). Email chưa đăng ký: không gửi gì, không tạo tài khoản, nhưng màn hình vẫn hiện **cùng một thông báo** (chống dò tài khoản).
+2. **`/quen-mat-khau/xac-minh/`** – nhập mã vào 6 ô (dán cả 6 số được, tự gửi khi đủ). Nút "Gửi lại mã" đếm ngược 60 giây theo thời gian server. Link "Đổi email khác" quay lại bước 1.
+3. **`/quen-mat-khau/dat-lai/`** – đặt mật khẩu mới (≥ 8 ký tự, có chữ và số). Lưu xong: mọi phiên đăng nhập cũ trên thiết bị khác bị đăng xuất, khóa đăng nhập sai được xóa, khách nhận email "mật khẩu vừa được thay đổi", rồi sang `/quen-mat-khau/hoan-tat/` với nút "Đăng nhập ngay" (điền sẵn email). Không tự đăng nhập.
+
+**Giới hạn** (cấu hình trong `config/settings.py`, đếm trong CSDL vì LocMemCache không dùng chung giữa các worker Gunicorn): mã hết hạn sau **10 phút** (`PASSWORD_RESET_OTP_TTL_MINUTES`), chờ **60 giây** giữa 2 lần gửi, tối đa **5 mã / giờ / email**, **20 yêu cầu / giờ / IP** (tính cả email không tồn tại), **5 lần nhập sai / mã**, bước 3 chỉ hợp lệ **10 phút** sau khi xác minh. Mã và token chỉ lưu dạng HMAC-SHA256, không ghi vào log.
+
+**Người đang đăng nhập** vẫn dùng được `/quen-mat-khau/`; trang bước 1 gợi ý dùng **Đổi mật khẩu** trong trang tài khoản nếu còn nhớ mật khẩu cũ.
+
+**Quản trị viên** bấm "Gửi email đặt lại mật khẩu" ở trang chi tiết khách → khách nhận email mã OTP kèm nút mở `/quen-mat-khau/xac-minh/?email=…` (vẫn tuân theo giới hạn gửi). Trang đăng nhập quản trị có link "Quên mật khẩu?" dùng cùng luồng. Link kiểu cũ `dat-lai-mat-khau/<uid>/<token>/` chuyển về bước 1.
+
+**Cấu hình gửi email thật (Gmail / Google Workspace):**
+1. Đăng nhập tài khoản Google dùng để gửi → bật **Xác minh 2 bước**.
+2. Tạo **Mật khẩu ứng dụng** tại https://myaccount.google.com/apppasswords (chuỗi 16 ký tự).
+3. Điền `.env` trên máy chủ:
+   ```
+   EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+   EMAIL_HOST=smtp.gmail.com
+   EMAIL_PORT=587
+   EMAIL_USE_TLS=True
+   EMAIL_HOST_USER=<địa chỉ gửi>
+   EMAIL_HOST_PASSWORD=<mật khẩu ứng dụng 16 ký tự>
+   DEFAULT_FROM_EMAIL=iParts Store <địa chỉ gửi>   # để trống sẽ tự dùng EMAIL_HOST_USER
+   EMAIL_TIMEOUT=15
+   ```
+4. Khởi động lại Gunicorn: `sudo systemctl restart iparts`. Nếu `DEBUG=False` mà vẫn để backend `console`, log khởi động sẽ có cảnh báo (email không được gửi thật).
+5. Kiểm tra: **Quản trị → Cài đặt hệ thống → Gửi email thử** (chỉ Super Admin, tối đa 5 lần/giờ) – email thử gửi tới chính email của bạn; lỗi chỉ hiện loại lỗi rút gọn, không lộ mật khẩu.
+
+**Dọn dữ liệu:** `python manage.py don_otp_het_han` xóa mã OTP và lượt yêu cầu cũ hơn 7 ngày (đã có trong `deploy/crontab.txt`, chạy 3h30 hằng ngày).
 
 ### VNPay Sandbox
 Đăng ký tại sandbox.vnpayment.vn → nhận `TMN_CODE` và `HASH_SECRET` → điền `.env`. VNPay không gọi được IPN vào `127.0.0.1`, nên trong môi trường dev Return URL (đã xác minh chữ ký) sẽ cập nhật trạng thái thanh toán. Muốn thử IPN: chạy `ngrok http 8000` rồi khai báo URL `https://<ngrok>/thanh-toan/vnpay/ipn/` trong trang quản trị sandbox.

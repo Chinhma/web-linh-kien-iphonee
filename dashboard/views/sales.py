@@ -4,7 +4,6 @@ import json
 
 from django.contrib import messages
 from django.contrib.auth import get_user_model
-from django.contrib.auth.forms import PasswordResetForm
 from django.contrib.sessions.models import Session
 from django.db.models import Avg, Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
@@ -263,12 +262,18 @@ def customer_toggle_active(request, pk):
 @staff_required
 @require_POST
 def customer_send_reset(request, pk):
+    """Gửi mã OTP đặt lại mật khẩu cho khách (cùng luồng /quen-mat-khau/, vẫn tôn trọng giới hạn gửi)."""
+    from accounts.password_reset import request_otp
+
     customer = get_object_or_404(User, pk=pk, is_staff=False)
-    form = PasswordResetForm({'email': customer.email})
-    if form.is_valid():
-        form.save(request=request, use_https=request.is_secure(), email_template_name='emails/password_reset.txt',
-                  html_email_template_name='emails/password_reset.html', subject_template_name='emails/password_reset_subject.txt')
-    messages.success(request, f'Đã gửi email đặt lại mật khẩu tới {customer.email}.')
+    if not customer.is_active:
+        messages.error(request, 'Tài khoản đang bị khóa, không thể gửi mã đặt lại mật khẩu.')
+        return redirect('dashboard:customer_detail', pk=pk)
+    result = request_otp(customer.email, None, request.META.get('HTTP_USER_AGENT', ''), via_admin=True)
+    if result.ok:
+        messages.success(request, f'Đã gửi mã OTP đặt lại mật khẩu tới {customer.email}. Mã có hiệu lực 10 phút.')
+    else:
+        messages.error(request, f'Chưa gửi được: {result.message}')
     return redirect('dashboard:customer_detail', pk=pk)
 
 

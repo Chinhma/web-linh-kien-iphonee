@@ -2,7 +2,7 @@
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Đăng nhập | iParts Store Admin</title><link rel="icon" href="{% static 'images/brand/favicon.svg' %}?v=2">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/tailwind.css' %}?v=3"></head>
+<link rel="stylesheet" href="{% static 'css/tailwind.css' %}?v=20"></head>
 <body class="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#0F172A] via-[#1E293B] to-primary-dark p-4">
   <div class="w-full max-w-md rounded-modal bg-white p-8 shadow-card-hover">
     <div class="mb-6 flex justify-center rounded-xl bg-footer-bg p-4"><img src="{% static 'images/brand/logo-admin.svg' %}?v=2" alt="iParts Store Admin" class="h-10"></div>
@@ -16,7 +16,8 @@
       {% include 'includes/components/field.html' with field=form.remember %}
       <button type="submit" class="btn-primary btn-lg w-full">Đăng nhập</button>
     </form>
-    <p class="mt-6 text-center text-xs text-muted"><a href="/" class="hover:text-primary">← Về cửa hàng</a></p>
+    <p class="mt-4 text-center text-sm"><a href="{% url 'accounts:password_reset' %}" class="link">Quên mật khẩu?</a></p>
+    <p class="mt-4 text-center text-xs text-muted"><a href="/" class="hover:text-primary">← Về cửa hàng</a></p>
   </div>
   {{ django_messages|json_script:'django-messages' }}
   <script src="{% static 'vendor/lucide.min.js' %}"></script>

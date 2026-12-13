@@ -1,18 +1,20 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout, update_session_auth_hash
-from django.contrib.auth import views as auth_views
-from django.contrib.auth.forms import PasswordResetForm
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse, reverse_lazy
+from django.urls import reverse
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from core.permissions import customer_required, safe_next_url
-from core.utils import client_ip
+from core.utils import api_error, api_ok, client_ip, is_ajax
 
-from .forms import AddressForm, IPartsPasswordChangeForm, IPartsSetPasswordForm, LoginForm, ProfileForm, RegisterForm
+from . import password_reset as pr
+from .forms import (AddressForm, IPartsPasswordChangeForm, IPartsSetPasswordForm, LoginForm, PasswordResetEmailForm,
+                    ProfileForm, RegisterForm)
 from .models import MAX_ADDRESSES, Address
 from .services import ensure_profile, login_locked_seconds, register_login_failure, reset_login_failures
 
@@ -62,7 +64,11 @@ def authenticate_with_limit(request, form, staff_only: bool = False):
 def login_view(request):
     if request.user.is_authenticated:
         return redirect('products:home')
-    form = LoginForm(request.POST or None)
+    initial = {}
+    prefill = (request.GET.get('email') or '').strip()
+    if prefill and '@' in prefill and len(prefill) <= 254:  # "Đăng nhập ngay" sau khi đặt lại mật khẩu
+        initial['identifier'] = prefill
+    form = LoginForm(request.POST or None, initial=initial)
     if request.method == 'POST' and form.is_valid():
         user = authenticate_with_limit(request, form)
         if user is not None:
@@ -97,24 +103,121 @@ def logout_view(request):
     return redirect('products:home')
 
 
-class IPartsPasswordResetView(auth_views.PasswordResetView):
-    template_name = 'accounts/password_reset.html'
-    email_template_name = 'emails/password_reset.txt'
-    html_email_template_name = 'emails/password_reset.html'
-    subject_template_name = 'emails/password_reset_subject.txt'
-    success_url = reverse_lazy('accounts:password_reset_done')
-    form_class = PasswordResetForm
-
-    def get_form(self, form_class=None):
-        form = super().get_form(form_class)
-        form.fields['email'].widget.attrs.update({'class': 'form-input', 'placeholder': 'ban@example.com'})
-        return form
+# ------------------------------------------------------------------ Quên mật khẩu bằng mã OTP qua email
+# Nghiệp vụ nằm trong accounts/password_reset.py; view chỉ đọc form, gọi service, chọn trang hiển thị.
+# Người đang đăng nhập vẫn dùng được luồng này (vd quên mật khẩu cũ khi muốn đổi), trang bước 1 gợi ý "Đổi mật khẩu".
+def _verify_url():
+    return reverse('accounts:password_reset_verify')
 
 
-class IPartsPasswordResetConfirmView(auth_views.PasswordResetConfirmView):
-    template_name = 'accounts/password_reset_confirm.html'
-    success_url = reverse_lazy('accounts:password_reset_complete')
-    form_class = IPartsSetPasswordForm
+def _expired(request, message=pr.MSG_SESSION_EXPIRED):
+    pr.clear_session(request.session)
+    messages.warning(request, message)
+    return redirect('accounts:password_reset')
+
+
+@never_cache
+def password_reset_request(request):
+    """Bước 1: nhập email -> gửi mã (nếu email thuộc tài khoản đang hoạt động) -> luôn sang bước 2 với cùng thông báo."""
+    form = PasswordResetEmailForm(request.POST or None, initial={'email': request.session.get('pwreset_email', '')})
+    if request.method == 'POST' and form.is_valid():
+        email = form.cleaned_data['email']
+        result = pr.request_otp(email, client_ip(request), request.META.get('HTTP_USER_AGENT', ''))
+        if result.ok:
+            pr.start_session(request.session, email)
+            messages.success(request, result.message)
+            return redirect('accounts:password_reset_verify')
+        form.add_error(None, result.message)
+    return render(request, 'accounts/password_reset/step_email.html', {'form': form, 'step': 1, 'reset_steps': pr.STEPS})
+
+
+@never_cache
+def password_reset_verify(request):
+    """Bước 2: nhập mã 6 số. Hỗ trợ ?email= (link trong email quản trị gửi hộ) – không gửi mã, không lộ email tồn tại."""
+    query_email = pr.normalize_email(request.GET.get('email'))
+    if query_email and query_email != request.session.get('pwreset_email'):
+        from django.core.exceptions import ValidationError
+        from django.core.validators import validate_email
+
+        try:
+            validate_email(query_email)
+        except ValidationError:
+            query_email = ''
+        if query_email:
+            pr.start_session(request.session, query_email)
+            return redirect('accounts:password_reset_verify')
+    email = request.session.get('pwreset_email')
+    if not email:
+        return redirect('accounts:password_reset')
+    error = ''
+    if request.method == 'POST':
+        code = request.POST.get('code') or ''.join(request.POST.getlist('digit'))
+        result = pr.verify_otp(email, code)
+        if result.ok:
+            pr.store_verified(request.session, result)
+            return redirect('accounts:password_reset_set')
+        error = result.message
+    return render(request, 'accounts/password_reset/step_verify.html', {
+        'step': 2, 'reset_steps': pr.STEPS, 'masked_email': pr.mask_email(email), 'error': error, 'cooldown': pr.cooldown_left(email),
+        'ttl': settings.PASSWORD_RESET_OTP_TTL_MINUTES,
+    }, status=400 if error else 200)
+
+
+@never_cache
+@require_POST
+def password_reset_resend(request):
+    """Gửi lại mã (POST + CSRF). AJAX -> JSON {ok, message, cooldown}; thường -> về bước 2 kèm thông báo."""
+    email = request.session.get('pwreset_email')
+    if not email:
+        if is_ajax(request):
+            return api_error('SESSION_EXPIRED', pr.MSG_SESSION_EXPIRED, status=400)
+        return redirect('accounts:password_reset')
+    result = pr.request_otp(email, client_ip(request), request.META.get('HTTP_USER_AGENT', ''))
+    if result.ok:
+        for key in ('pwreset_token', 'pwreset_otp_id'):
+            request.session.pop(key, None)
+    if is_ajax(request):
+        if result.ok:
+            return api_ok({'cooldown': result.cooldown}, message=result.message)
+        return api_error('RESEND_BLOCKED', result.message, status=503 if result.email_failed else 429,
+                         cooldown=result.cooldown)
+    (messages.success if result.ok else messages.error)(request, result.message)
+    return redirect('accounts:password_reset_verify')
+
+
+@never_cache
+def password_reset_change_email(request):
+    """"Đổi email khác": xóa phiên đặt lại mật khẩu, về bước 1."""
+    pr.clear_session(request.session)
+    return redirect('accounts:password_reset')
+
+
+@never_cache
+def password_reset_set(request):
+    """Bước 3: đặt mật khẩu mới – chỉ vào được bằng token trong session (đã xác minh mã, trong 10 phút, dùng 1 lần)."""
+    otp = pr.check_reset_session(request.session)
+    if otp is None:
+        return _expired(request)
+    user = otp.user
+    form = IPartsSetPasswordForm(user, request.POST or None)
+    if request.method == 'POST' and form.is_valid():
+        pr.complete_reset(user, otp, form.cleaned_data['new_password1'], request)
+        request.session['reset_done_email'] = user.email
+        return redirect('accounts:password_reset_complete')
+    return render(request, 'accounts/password_reset/step_set.html', {
+        'step': 3, 'reset_steps': pr.STEPS, 'form': form, 'masked_email': pr.mask_email(otp.email), 'has_password': user.has_usable_password()})
+
+
+@never_cache
+def password_reset_complete(request):
+    email = request.session.pop('reset_done_email', '')
+    return render(request, 'accounts/password_reset/complete.html', {'step': 4, 'reset_steps': pr.STEPS, 'done_email': email})
+
+
+def password_reset_legacy(request, **kwargs):
+    """Link cũ kiểu Django (dat-lai-mat-khau/<uid>/<token>/, quen-mat-khau/da-gui/) -> về bước 1, tránh 404."""
+    messages.info(request, 'Liên kết cũ không còn dùng, vui lòng nhận mã OTP mới.')
+    return redirect('accounts:password_reset')
 
 
 # ------------------------------------------------------------------ Khu vực tài khoản

@@ -192,3 +192,17 @@ class IPartsSetPasswordForm(SetPasswordForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         style_fields(self)
+
+
+class PasswordResetEmailForm(forms.Form):
+    """Bước 1 quên mật khẩu: chỉ 1 ô email (chuẩn hóa strip().lower())."""
+
+    email = forms.EmailField(label='Email', max_length=254, widget=forms.EmailInput(attrs={
+        'autocomplete': 'email', 'autofocus': True, 'placeholder': 'ban@example.com', 'inputmode': 'email'}))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        style_fields(self)
+
+    def clean_email(self):
+        return self.cleaned_data['email'].strip().lower()
